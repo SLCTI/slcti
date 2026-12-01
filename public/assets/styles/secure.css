@@ -136,6 +136,11 @@ form.inline {
     padding: 3px 6px;
 }
 
+/* Filters of numeric columns are right-aligned, like their title and values */
+.filter-row .num select {
+    margin-left: auto;
+}
+
 .filter-row input + input {
     margin-top: 4px;
 }
