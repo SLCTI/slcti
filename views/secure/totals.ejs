@@ -45,14 +45,18 @@
                                 </select>
                             </td>
                             <td></td>
-                            <td></td>
+                            <td>
+                                <%- include('yes_no_filter', { name: 'payment', label: t('Payment'), value: filters.payment }) %>
+                            </td>
                             <td class="calc"></td>
                             <td class="calc"></td>
                             <td class="calc"></td>
                             <td class="calc"></td>
-                            <td class="calc"></td>
+                            <td class="calc">
+                                <%- include('yes_no_filter', { name: 'difference', label: t('Difference'), value: filters.difference }) %>
+                            </td>
                             <td class="actions">
-                                <a href="/secure/totals?customer=&payer=&month=" class="button small secondary" title="<%= t('Clear filters') %>" aria-label="<%= t('Clear filters') %>"><%- include('icon', { name: 'clear' }) %></a>
+                                <a href="/secure/totals?customer=&payer=&month=&payment=&difference="class="button small secondary" title="<%= t('Clear filters') %>" aria-label="<%= t('Clear filters') %>"><%- include('icon', { name: 'clear' }) %></a>
                             </td>
                         </tr>
                     </thead>

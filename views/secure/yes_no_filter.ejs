@@ -1,0 +1,5 @@
+                                <select name="<%= name %>" form="filters" aria-label="<%= label %>" title="<%= label %>">
+                                    <option value=""><%= t('All') %></option>
+                                    <option value="yes" <%= value === 'yes' ? 'selected' : '' %>><%= t('Yes') %></option>
+                                    <option value="no" <%= value === 'no' ? 'selected' : '' %>><%= t('No') %></option>
+                                </select>

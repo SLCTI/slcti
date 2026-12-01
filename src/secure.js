@@ -797,11 +797,19 @@ function createSecureRouter({ db, logger, production }) {
 
         // The months of the invoices and the current month
         const months = withCurrentMonth(all.map(invoice => invoice.month));
-        const filters = { customer: query.customer || '', payer: query.payer || '', month: pickMonth(query, months) };
+        const yesNo = value => ['yes', 'no'].includes(value) ? value : '';
+        const filters = {
+            customer: query.customer || '', payer: query.payer || '', month: pickMonth(query, months),
+            payment: yesNo(query.payment), difference: yesNo(query.difference)
+        };
+        // Yes/No filters: whether the invoice has a payment, and whether its payment differs from its total
+        const matches = (filter, value) => !filter || (filter === 'yes') === value;
         const invoices = all.filter(invoice =>
             (!filters.customer || String(invoice.customer_id) === filters.customer) &&
             (!filters.payer || invoice.payers.some(id => String(id) === filters.payer)) &&
-            (!filters.month || invoice.month === filters.month));
+            (!filters.month || invoice.month === filters.month) &&
+            matches(filters.payment, invoice.payments.length > 0) &&
+            matches(filters.difference, round(invoice.paid - invoice.total) !== 0));
 
         // The filter only lists clients that have invoices
         const byName = (a, b) => String(a.name).localeCompare(String(b.name), undefined, { sensitivity: 'base' });
@@ -864,7 +872,7 @@ function createSecureRouter({ db, logger, production }) {
     // The payment forms go back to the Totals page with its filters ("back"), else to the month of the payment
     function totalsUrl(back, month) {
         const from = new URLSearchParams(String(back || ''));
-        const filters = new URLSearchParams(['month', 'customer', 'payer'].filter(name => from.has(name)).map(name => [name, from.get(name)]));
+        const filters = new URLSearchParams(['month', 'customer', 'payer', 'payment', 'difference'].filter(name => from.has(name)).map(name => [name, from.get(name)]));
 
         return `/secure/totals?${filters.size ? filters : new URLSearchParams({ month })}`;
     }
