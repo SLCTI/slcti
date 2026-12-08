@@ -5,7 +5,24 @@ document.addEventListener('submit', event => {
     if (message && !window.confirm(message)) event.preventDefault();
 });
 
-// Print buttons (the print styles turn the page into a PDF-ready document)
+// Print buttons (the print styles turn the page into a PDF-ready document). Browsers name the PDF after the page
+// title, so while printing it becomes the button's file name (e.g. paramed_2026-10), with Ctrl+P too
+let pageTitle = null;
+
+window.addEventListener('beforeprint', () => {
+    const name = document.querySelector('[data-print]')?.dataset.print;
+
+    if (name && pageTitle === null) {
+        pageTitle = document.title;
+        document.title = name;
+    }
+});
+
+window.addEventListener('afterprint', () => {
+    if (pageTitle !== null) document.title = pageTitle;
+    pageTitle = null;
+});
+
 document.addEventListener('click', event => {
     if (event.target.closest('[data-print]')) window.print();
 });

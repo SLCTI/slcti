@@ -3,6 +3,8 @@
     const money = value => value != null ? value.toFixed(2) + ' $' : '';
     const label = option => `${String(option.number).padStart(3, '0')} - ${option.month} - ${option.customer_name}`;
     const key = option => `${option.month}/${option.customer_id}`;
+    // The name of the printed PDF: client_YYYY-MM.pdf (e.g. paramed_2026-10.pdf), as in data/billing
+    const fileName = option => `${String(option.customer_name).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}_${option.month}`;
     const contact = resource => [[resource.first_name, resource.last_name].filter(Boolean).join(' '), resource.title].filter(Boolean).join(', ');
     const party = resource => [
         ['Organisation', resource.organisation || resource.code],
@@ -119,7 +121,7 @@
                                     <td class="num"><%= money(invoice.total) %></td>
                                     <td></td>
                                     <td class="actions no-print">
-                                        <button type="button" class="button small secondary" data-print title="<%= t('PDF') %>" aria-label="<%= t('PDF') %>"><%- include('icon', { name: 'print' }) %></button>
+                                        <button type="button" class="button small secondary" data-print="<%= fileName(invoice) %>" title="<%= t('PDF') %>" aria-label="<%= t('PDF') %>"><%- include('icon', { name: 'print' }) %></button>
                                     </td>
                                 </tr>
                             </tfoot>
