@@ -1,0 +1,56 @@
+<%- include('header', { title: t('Logs') }) %>
+<%
+    const status = attempt => attempt.success ? 'success' : 'failure';
+    const filtered = attempts.length !== total;
+    const counted = filtered ? total : attempts.length;
+%>
+            <div class="toolbar">
+                <h1><%= t('Logs') %></h1>
+            </div>
+
+            <%# The filter fields live in the table and are tied to this form by their form attribute %>
+            <form method="get" action="/secure/logs" id="filters" data-auto-submit></form>
+
+            <div class="table-wrap logs">
+                <table class="sortable" data-sort-title="<%= t('Sort') %>">
+                    <thead>
+                        <tr><th><%= t('Date/time') %></th><th><%= t('IP') %></th><th><%= t('Username') %></th><th><%= t('Status') %></th><th></th></tr>
+                        <tr class="filter-row">
+                            <td><input type="search" name="attempted" form="filters" value="<%= filters.attempted %>" inputmode="numeric" placeholder="<%= t('yyyy-mm-dd') %>" aria-label="<%= t('Date/time') %>"></td>
+                            <td><input type="search" name="ip" form="filters" value="<%= filters.ip %>" spellcheck="false" placeholder="<%= t('Search') %>" aria-label="<%= t('IP') %>"></td>
+                            <td><input type="search" name="username" form="filters" value="<%= filters.username %>" autocapitalize="none" spellcheck="false" placeholder="<%= t('Search') %>" aria-label="<%= t('Username') %>"></td>
+                            <td>
+                                <select name="status" form="filters" aria-label="<%= t('Status') %>" title="<%= t('Status') %>">
+                                    <option value=""><%= t('All') %></option>
+                                    <option value="success" <%= filters.status === 'success' ? 'selected' : '' %>><%= t('Success') %></option>
+                                    <option value="failure" <%= filters.status === 'failure' ? 'selected' : '' %>><%= t('Failure') %></option>
+                                </select>
+                            </td>
+                            <td class="actions">
+                                <a href="/secure/logs" class="button small secondary" title="<%= t('Clear filters') %>" aria-label="<%= t('Clear filters') %>"><%- include('icon', { name: 'clear' }) %></a>
+                            </td>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <% if (attempts.length === 0) { %>
+                            <tr><td colspan="5" class="empty"><%= t('No sign-in attempts yet.') %></td></tr>
+                        <% } %>
+                        <% attempts.forEach(attempt => { %>
+                            <tr>
+                                <td class="nowrap"><%= attempt.attempted %></td>
+                                <td class="nowrap"><%= attempt.ip || '' %></td>
+                                <td><%= attempt.username %></td>
+                                <td class="<%= status(attempt) %>"><%= t(attempt.success ? 'Success' : 'Failure') %></td>
+                                <td></td>
+                            </tr>
+                        <% }); %>
+                    </tbody>
+                    <tfoot>
+                        <%# Out of how many, once a filter hides some %>
+                        <tr class="total-row">
+                            <td colspan="5" role="status"><%= filtered ? `${attempts.length} ${t('of')} ${total}` : attempts.length %> <%= t(counted === 1 || (lang === 'fr-CA' && counted === 0) ? 'attempt' : 'attempts') %></td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+<%- include('footer') %>

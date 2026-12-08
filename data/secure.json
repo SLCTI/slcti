@@ -135,5 +135,18 @@
     "Type": "Type",
     "Expense": "Dépense",
     "Time": "Temps",
-    "Hours of": "Heures de"
+    "Hours of": "Heures de",
+    "Logs": "Journaux",
+    "Date/time": "Date/heure",
+    "IP": "IP",
+    "Username": "Nom d'utilisateur",
+    "Status": "Statut",
+    "Success": "Succès",
+    "Failure": "Échec",
+    "Search": "Rechercher",
+    "yyyy-mm-dd": "aaaa-mm-jj",
+    "of": "sur",
+    "attempt": "tentative",
+    "attempts": "tentatives",
+    "No sign-in attempts yet.": "Aucune tentative de connexion."
 }

@@ -444,3 +444,13 @@ button.delete:disabled:hover {
 .negative {
     color: #c0392b;
 }
+
+/* The Logs page: every attempt to sign in */
+.logs .success {
+    color: #1e8449;
+}
+
+.logs .failure {
+    color: #c0392b;
+    font-weight: 600;
+}

@@ -124,3 +124,47 @@
 .navbar .menu-form button:hover {
     background-color: #575757;
 }
+
+/* The secure and account links are icons (the secure pages draw theirs the same way, see secure.css) */
+.navbar svg.icon {
+    fill: none;
+    height: 20px;
+    padding: 0; /* Not the padding of the site's other .icon images (about.css) */
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 2;
+    vertical-align: middle;
+    width: 20px;
+}
+
+/* Log out keeps the look of the other menu links, not that of the icon buttons of the secure pages (secure.css) */
+.navbar .menu-form button.menu-icon {
+    display: block;
+    height: auto;
+    width: auto;
+}
+
+/* On a computer, only the icon shows: its name is the tooltip, and stays for screen readers */
+@media (min-width: 601px) {
+    .navbar .menu .menu-icon {
+        line-height: 0;
+        padding: 14px 10px;
+    }
+
+    .navbar .menu-icon .menu-label {
+        clip: rect(0 0 0 0);
+        height: 1px;
+        overflow: hidden;
+        position: absolute;
+        white-space: nowrap;
+        width: 1px;
+    }
+}
+
+/* In the phone menu, the icon comes before its name */
+@media (max-width: 600px) {
+    .navbar .menu-icon svg.icon {
+        margin-right: 12px;
+    }
+}

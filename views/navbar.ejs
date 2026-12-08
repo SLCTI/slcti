@@ -16,6 +16,8 @@
                 </div>
 
                 <!-- Menu -->
+                <%# The secure and account links: on a computer, an icon with its name as tooltip; in the phone menu, the icon and its name %>
+                <% const link = (href, name, label, extra = '') => `<a href="${href}" class="menu-icon" title="${label}"${extra}>${include('secure/icon', { name })}<span class="menu-label">${label}</span></a>`; %>
                 <div id="menu" class="menu">
                     <div class="menu-main">
                         <a href="/?lang=<%= lang %>"><%= data.index[lang] %></a>
@@ -27,23 +29,24 @@
                     <% if (locals.session) { %>
                         <!-- Secure section, shown once signed in -->
                         <div class="menu-secure">
-                            <% if (locals.isAdmin) { %><a href="/secure/resources"><%= t('Organisations') %></a><a href="/secure/users"><%= t('Users') %></a><% } %>
+                            <% if (locals.isAdmin) { %><%- link('/secure/resources', 'organisations', t('Organisations')) %><%- link('/secure/users', 'users', t('Users')) %><% } %>
                             <% if (session.role !== 'client') { %>
-                            <a href="/secure/timesheets"><%= t('Timesheets') %></a>
+                            <%- link('/secure/timesheets', 'timesheets', t('Timesheets')) %>
                             <% } %>
-                            <a href="/secure/invoices"><%= t('Invoices') %></a>
-                            <a href="/secure/totals"><%= t('Totals') %></a>
+                            <%- link('/secure/invoices', 'invoices', t('Invoices')) %>
+                            <%- link('/secure/totals', 'totals', t('Totals')) %>
                         </div>
                     <% } %>
                     <div class="menu-utility">
                         <% if (locals.session) { %>
-                            <a href="/secure/password"><%= t('Password') %></a>
+                            <%- link('/secure/password', 'password', t('Password')) %>
+                            <% if (locals.isAdmin) { %><%- link('/secure/logs', 'logs', t('Logs')) %><% } %>
                             <form method="post" action="/secure/logout" class="menu-form">
                                 <input type="hidden" name="_csrf" value="<%= csrf %>">
-                                <button type="submit" title="<%= session.username %>"><%= t('Log out') %></button>
+                                <button type="submit" class="menu-icon" title="<%= t('Log out') %> (<%= session.username %>)"><%- include('secure/icon', { name: 'logout' }) %><span class="menu-label"><%= t('Log out') %></span></button>
                             </form>
                         <% } else { %>
-                            <a href="/secure/login" rel="nofollow"><%= data.signIn[lang] %></a>
+                            <%- link('/secure/login', 'login', data.signIn[lang], ' rel="nofollow"') %>
                         <% } %>
                         <% if (lang === 'fr-CA') { %>
                             <a href="<%= languageQuery('en-CA') %>"><img src="/assets/icons/en_ca.webp" class="icon icon-flag" alt="Switch to English language">English</a>

@@ -1,6 +1,8 @@
 const crypto = require('crypto');
+const dns = require('dns');
+const net = require('net');
 const express = require('express');
-const { hashPassword, verifyPassword, ROLES, PASSWORD_MIN_LENGTH, PROVIDER_CODE } = require('./secure_db');
+const { hashPassword, verifyPassword, ROLES, PASSWORD_MIN_LENGTH, PROVIDER_CODE, USERNAME_LOGGED } = require('./secure_db');
 
 const SESSION_COOKIE = 'sid';
 const SESSION_TTL = 12 * 60 * 60 * 1000; // 12 hours
@@ -75,6 +77,51 @@ function csvValue(value) {
     if (/^[=+\-@\t\r]/.test(string) && !/^-?\d+(\.\d+)?$/.test(string)) string = `'${string}`;
 
     return /[",\r\n]/.test(string) ? `"${string.replace(/"/g, '""')}"` : string;
+}
+
+// The site's public name: its DNS gives the network's public address, logged instead of a local one
+const PUBLIC_HOST = 'www.slcti.ca';
+const PUBLIC_ADDRESS_TIME = [60 * 60 * 1000, 60 * 1000]; // How long the network's public address is remembered: once found, and when not
+const publicAddress = { address: null, expires: 0 };
+
+// An address that does not cross the Internet: loopback, private, link-local or unique local (IPv4 or IPv6)
+function isLocal(ip) {
+    if (net.isIPv4(ip)) {
+        const [a, b] = ip.split('.').map(Number);
+
+        return a === 10 || a === 127 || a === 0 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254) || (a === 100 && b >= 64 && b <= 127);
+    }
+
+    return net.isIPv6(ip) && /^(::1?$|f[cd]|fe[89ab])/i.test(ip);
+}
+
+// The network's public address, looked up at most once an hour; null if it cannot be found
+async function networkAddress() {
+    if (Date.now() >= publicAddress.expires) {
+        try {
+            const { address } = await Promise.race([
+                dns.promises.lookup(PUBLIC_HOST, { family: 4 }),
+                new Promise((resolve, reject) => setTimeout(() => reject(new Error('timeout')), 3000))
+            ]);
+
+            publicAddress.address = isLocal(address) ? null : address;
+        } catch {
+            publicAddress.address = null;
+        }
+
+        publicAddress.expires = Date.now() + PUBLIC_ADDRESS_TIME[publicAddress.address ? 0 : 1];
+    }
+
+    return publicAddress.address;
+}
+
+// The address logged for a sign-in (an IPv4 address carried in IPv6, ::ffff:a.b.c.d, is shown as itself). A browser on
+// the server's own network reaches it without crossing the Internet, so no public address comes with it: the network's
+// own is logged instead, or the local one if it cannot be found
+async function loggedIp(req) {
+    const ip = String(req.ip || '').replace(/^::ffff:(?=\d+\.\d+\.\d+\.\d+$)/, '') || null;
+
+    return (ip && net.isIP(ip) && isLocal(ip) && await networkAddress()) || ip;
 }
 
 // Load the signed-in session, if any; the public pages use it too, so the site menu shows the secure links
@@ -160,8 +207,12 @@ function createSecureRouter({ db, logger, production }) {
         const entry = attempts.get(req.ip);
         const username = String(req.body.username || '').trim();
         const password = String(req.body.password || '');
+        const logAttempt = async success => db.run('INSERT INTO login_attempts (ip, username, success) VALUES (?, ?, ?)',
+            [await loggedIp(req), username.slice(0, USERNAME_LOGGED), success ? 1 : 0]);
 
+        // A locked out attempt is still one, and it fails
         if (entry && entry.count >= MAX_ATTEMPTS && now - entry.first < LOCKOUT_TIME) {
+            await logAttempt(false);
             logger.warn(`Locked out login attempt for "${username}" from ${req.ip}`);
 
             return res.status(429).render('secure/login', { error: 'Too many attempts. Please try again later.', username });
@@ -181,12 +232,14 @@ function createSecureRouter({ db, logger, production }) {
                 for (const [ip, value] of attempts) if (now - value.first >= LOCKOUT_TIME) attempts.delete(ip);
             }
 
+            await logAttempt(false);
             logger.warn(`Failed login for "${username}" from ${req.ip}`);
 
             return res.status(401).render('secure/login', { error: 'Invalid email or password.', username });
         }
 
         attempts.delete(req.ip);
+        await logAttempt(true);
 
         const token = randomToken();
 
@@ -281,6 +334,28 @@ function createSecureRouter({ db, logger, production }) {
     });
 
     router.get('/', (req, res) => res.redirect(req.session.role === 'client' ? '/secure/invoices' : '/secure/timesheets'));
+
+    // Logs (administrators only, as every page missing from READ_ONLY_PAGES): every attempt to sign in, the oldest first,
+    // filtered by any of its columns. The time is kept in UTC and shown in Montréal's
+    const LOG_TIME = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Toronto', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
+    const normalize = value => String(value ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+    router.get('/logs', asyncHandler(async (req, res) => {
+        const all = (await db.all('SELECT id, attempted, ip, username, success FROM login_attempts ORDER BY attempted, id'))
+            .map(attempt => ({ ...attempt, attempted: LOG_TIME.format(new Date(attempt.attempted.replace(' ', 'T') + 'Z')) }));
+        const filters = {
+            attempted: String(req.query.attempted || '').trim(),
+            ip: String(req.query.ip || '').trim(),
+            username: String(req.query.username || '').trim(),
+            status: ['success', 'failure'].includes(req.query.status) ? req.query.status : ''
+        };
+        const searches = ['attempted', 'ip', 'username'].filter(key => filters[key]);
+        const attempts = all.filter(attempt =>
+            searches.every(key => normalize(attempt[key]).includes(normalize(filters[key]))) &&
+            (!filters.status || (attempt.success ? 'success' : 'failure') === filters.status));
+
+        res.render('secure/logs', { attempts, total: all.length, filters });
+    }));
 
     // A client only sees the data of its organisation: the timesheets and expenses where it is the client or the billed
     // resource, and the invoices and payments where it is the client, the billed resource or the payer. Null for everyone

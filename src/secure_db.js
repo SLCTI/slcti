@@ -65,6 +65,17 @@ const EXPENSE = `
     );
 `;
 
+// Every sign-in attempt, kept for the Logs page: when (UTC), from where, under which name, and whether it worked
+const LOGIN_ATTEMPTS = `
+    CREATE TABLE IF NOT EXISTS login_attempts (
+        id INTEGER PRIMARY KEY,
+        attempted TEXT NOT NULL DEFAULT (DATETIME('now')),
+        ip TEXT,
+        username TEXT NOT NULL,
+        success INTEGER NOT NULL
+    );
+`;
+
 const SCHEMA = `
     PRAGMA foreign_keys = ON;
     PRAGMA journal_mode = WAL;
@@ -105,7 +116,47 @@ const SCHEMA = `
         payer_id INTEGER REFERENCES resource (id),
         amount REAL
     );
+
+    ${LOGIN_ATTEMPTS}
 `;
+
+// Characters of a name kept in the log, so that a long one cannot fill the database
+const USERNAME_LOGGED = 200;
+
+// The attempts written to the log files (logs/combined*.log, one JSON entry per line) before the table existed
+const LOGGED_ATTEMPTS = [
+    [/^User "(.*)" logged in from (.*)$/, true],
+    [/^Failed login for "(.*)" from (.*)$/, false],
+    [/^Locked out login attempt for "(.*)" from (.*)$/, false]
+];
+
+async function importLoginAttempts(db) {
+    const folder = path.resolve(__dirname, '..', 'logs');
+    const files = fs.existsSync(folder) ? fs.readdirSync(folder).filter(name => /^combined\d*\.log$/.test(name)) : [];
+    const found = [];
+
+    for (const file of files) {
+        for (const line of fs.readFileSync(path.join(folder, file), 'utf8').split('\n')) {
+            let entry;
+
+            try { entry = JSON.parse(line); } catch { continue; }
+
+            const time = new Date(entry.timestamp);
+
+            for (const [pattern, success] of LOGGED_ATTEMPTS) {
+                const match = pattern.exec(entry.message || '');
+
+                if (match && !isNaN(time)) {
+                    found.push([time.toISOString().slice(0, 19).replace('T', ' '), match[2].replace(/^::ffff:/, ''), match[1].slice(0, USERNAME_LOGGED), success ? 1 : 0]);
+                }
+            }
+        }
+    }
+
+    found.sort((a, b) => a[0].localeCompare(b[0]));
+
+    for (const attempt of found) await db.run('INSERT INTO login_attempts (attempted, ip, username, success) VALUES (?, ?, ?, ?)', attempt);
+}
 
 // Created once the tables have their current columns
 const INDEXES = `
@@ -152,7 +203,12 @@ async function openDatabase(file, key = databaseKey()) {
         close: async () => { db.close(); }
     };
 
+    // The sign-in log starts with the attempts already in the log files, once, when its table is created
+    const newLog = !(await wrapper.get("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'login_attempts'"));
+
     await wrapper.exec(SCHEMA);
+
+    if (newLog) await importLoginAttempts(wrapper);
 
     const columns = async table => (await wrapper.all(`PRAGMA table_info(${table})`)).map(column => column.name);
 
@@ -356,4 +412,4 @@ async function verifyPassword(password, stored) {
     return crypto.timingSafeEqual(actual, expected);
 }
 
-module.exports = { databasePath, openDatabase, hashPassword, verifyPassword, ROLES, PASSWORD_MIN_LENGTH, PROVIDER_CODE };
+module.exports = { databasePath, openDatabase, hashPassword, verifyPassword, ROLES, PASSWORD_MIN_LENGTH, PROVIDER_CODE, USERNAME_LOGGED };
