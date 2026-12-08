@@ -28,4 +28,8 @@
     .footer-items {
         display: block;
     }
+
+    .footer-items > li {
+        text-align: center !important;
+    }
 }

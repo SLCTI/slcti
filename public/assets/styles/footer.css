@@ -20,11 +20,26 @@ body {
     width: 100%;
 }
 
+/* Three texts: one on the left, one in the centre and one on the right (stacked on small screens, see media.css) */
 .footer-items {
-    display: flex;
+    align-items: center;
+    display: grid;
     font-size: small;
     gap: 20px;
+    grid-template-columns: 1fr auto 1fr;
     list-style-type: none;
     margin: auto;
+    padding: 0 20px;
     text-align: center;
+    width: 100%;
+}
+
+.footer-items > li:nth-child(1) {
+    justify-self: start;
+    text-align: left;
+}
+
+.footer-items > li:nth-child(3) {
+    justify-self: end;
+    text-align: right;
 }
