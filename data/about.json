@@ -206,7 +206,7 @@
                 "name": { "en-CA": "Paramed Specialities", "fr-CA": "Spécialités Paramed" },
                 "url": { "en-CA": "https://paramedinc.com/en", "fr-CA": "https://paramedinc.com/fr" }
             },
-            "employmentType": { "en-CA": "Contract Full-time", "fr-CA": "Contrat à temps plein" },
+            "employmentType": { "en-CA": "Contract Part-time", "fr-CA": " Contrat à temps partiel" },
             "startDate": "2024-09-25",
             "endDate": null,
             "location": {
@@ -433,7 +433,7 @@
                 "name": { "en-CA": "National Food Distribution Centre (NFDC)", "fr-CA": "Centre National de Distribution d'Aliments (CNDA)" },
                 "url": { "en-CA": "https://www.nfdc.info/en", "fr-CA": "https://www.nfdc.info/fr" }
             },
-            "employmentType": { "en-CA": "Contract Full-time", "fr-CA": "Contrat à temps plein" },
+            "employmentType": { "en-CA": "Contract Part-time", "fr-CA": " Contrat à temps partiel" },
             "startDate": "2024-09-25",
             "endDate": null,
             "location": {
@@ -1644,7 +1644,7 @@
                 "name": { "en-CA": "Retronic Design", "fr-CA": "Retronic Design" },
                 "url": { "en-CA": "https://www.retronicdesign.com/en/", "fr-CA": "https://www.retronicdesign.com/fr/" }
             },
-            "employmentType": { "en-CA": "Contract Full-time", "fr-CA": "Contrat à temps plein" },
+            "employmentType": { "en-CA": "Contract Part-time", "fr-CA": " Contrat à temps partiel" },
             "startDate": "2020-04-01",
             "endDate": null,
             "location": {
