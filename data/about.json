@@ -1646,7 +1646,7 @@
             },
             "employmentType": { "en-CA": "Contract Full-time", "fr-CA": "Contrat à temps plein" },
             "startDate": "2020-04-01",
-            "endDate": "2020-09-31",
+            "endDate": null,
             "location": {
                 "city": { "en-CA": "Montreal, Quebec, Canada", "fr-CA": "Montréal, Québec, Canada" },
                 "type": { "en-CA": "Remote", "fr-CA": "À distance" }
@@ -3615,6 +3615,23 @@
     ],
 
     "courses": [
+        {
+            "name": {
+                "en-CA": "Exhibitor for Retronic Design at the World of Commodore 2026 in Missisauga, sponsored by the Toronto PET Users Group (TPUG)",
+                "fr-CA": "Exposant pour Retronic Design au World of Commodore 2026 à Missisauga, commandité par le Toronto PET Users Group (TPUG)"
+            },
+            "organisation" : {
+                "en-CA": "World of Commodore",
+                "fr-CA": "World of Commodore"
+            },
+            "url": {
+                "en-CA": "https://woc.tpug.ca/",
+                "fr-CA": "https://woc.tpug.ca/"
+            },
+            "code": "WoC",
+            "startDate": "2026-12-04",
+            "endDate": "2026-12-07"
+        },
         {
             "name": {
                 "en-CA": "Exhibitor for Retronic Design at the Vintage Computer Federation Montreal 2026 (Version 2.0)",
