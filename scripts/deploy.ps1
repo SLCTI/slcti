@@ -81,7 +81,7 @@ Assert-Success "git add failed"
 
 # Settings, data and certificates are ignored by Git; never commit one that slipped through anyway
 $Private = git diff --cached --name-only --diff-filter=d | Where-Object {
-    $_ -ne '.env.example' -and $_ -match '(^|/)\.env(\.|$)|^private/|(^|/)config\.json$|\.(db|db-wal|db-shm|sqlite3?|xlsx?|xlsm|pem|key)$'
+    $_ -ne '.env.example' -and $_ -match '(^|/)\.env(\.|$)|^private/|^data/(banking|billing)/|(^|/)config\.json$|\.(db|db-wal|db-shm|sqlite3?|xlsx?|xlsm|pem|key)$'
 }
 
 if ($Private) {
@@ -155,6 +155,18 @@ if ($SendDatabase) {
     Write-Host "Sending the database..."
     scp -q $Snapshot "${SERVER}:$APP_DIR/private/slcti.db.upload"
     Assert-Success "Cannot send the database"
+}
+
+# The bank transactions (from scripts/banking.py), imported by the site when it starts: each statement only once
+$BANKING_FILE = "private/banking.json"
+
+if (Test-Path $BANKING_FILE) {
+    Write-Host "Sending $BANKING_FILE..."
+    scp -q $BANKING_FILE "${SERVER}:$APP_DIR/$BANKING_FILE"
+    Assert-Success "Cannot send $BANKING_FILE"
+
+    ssh $SERVER "chmod 600 $APP_DIR/$BANKING_FILE"
+    Assert-Success "Cannot protect $BANKING_FILE on the server"
 }
 
 # -------- Remote Deploy --------

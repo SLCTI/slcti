@@ -118,7 +118,17 @@ const SCHEMA = `
     );
 
     ${LOGIN_ATTEMPTS}
+
+    -- The bank statements already imported as expenses (see importBanking), by name, e.g. "cheques-3519_2025-01"
+    CREATE TABLE IF NOT EXISTS bank_statement (
+        name VARCHAR PRIMARY KEY,
+        imported TEXT NOT NULL DEFAULT (DATETIME('now'))
+    );
 `;
+
+// The transactions of the bank statements, read from their PDFs by scripts/banking.py. The file holds bank data: it
+// stays out of Git, in private/, and scripts/deploy.ps1 sends it to the server with scp
+const BANKING_FILE = path.resolve(__dirname, '..', 'private', 'banking.json');
 
 // Characters of a name kept in the log, so that a long one cannot fill the database
 const USERNAME_LOGGED = 200;
@@ -250,7 +260,41 @@ async function openDatabase(file, key = databaseKey()) {
         await wrapper.run('INSERT INTO role (code, sort_order) VALUES (?, ?) ON CONFLICT (code) DO UPDATE SET sort_order = excluded.sort_order', [code, index + 1]);
     }
 
+    if (fs.existsSync(BANKING_FILE)) await importBanking(wrapper, JSON.parse(fs.readFileSync(BANKING_FILE, 'utf8')));
+
     return wrapper;
+}
+
+// Each bank transaction becomes an expense of SLCTI (the provider, never invoiced): one unit at its signed amount
+// (- out of the account, + into it), without taxes, so that its total is the amount. Each statement is imported once,
+// so new statements can be added to the file later
+async function importBanking(db, statements) {
+    const done = new Set((await db.all('SELECT name FROM bank_statement')).map(row => row.name));
+    const waiting = Object.entries(statements).filter(([name]) => !done.has(name));
+
+    if (!waiting.length) return;
+
+    const provider = await db.get('SELECT id FROM resource WHERE code = ?', [PROVIDER_CODE]);
+
+    if (!provider) throw new Error(`Cannot import ${BANKING_FILE}: no resource with the code ${PROVIDER_CODE}`);
+
+    await db.exec('BEGIN');
+
+    try {
+        for (const [name, transactions] of waiting) {
+            for (const { date, account, description, amount } of transactions) {
+                await db.run('INSERT INTO expense (resource_id, date, unit, rate, gst, qst, description) VALUES (?, ?, 1, ?, 0, 0, ?)',
+                    [provider.id, date, amount, `${account} : ${description}`]);
+            }
+
+            await db.run('INSERT INTO bank_statement (name) VALUES (?)', [name]);
+        }
+
+        await db.exec('COMMIT');
+    } catch (err) {
+        await db.exec('ROLLBACK');
+        throw err;
+    }
 }
 
 // The billed resource of the entries depends on their client only: it goes to the client (the latest one that is not
