@@ -367,14 +367,28 @@ async function linkReceipts(db, receipts) {
     }
 }
 
-// The PDFs of the bank statements, read by scripts/banking.py; scripts/deploy.ps1 sends them to the server
+// The PDFs of the bank statements, read by scripts/banking.py; scripts/deploy.ps1 sends them to the server. They are
+// directly in the folder or in its folders (e.g. one per year)
 const BANKING_FOLDER = path.resolve(__dirname, '..', 'data', 'banking');
+
+// The PDFs of a folder and of its folders, by file name
+function pdfFiles(folder) {
+    const files = new Map();
+
+    if (!fs.existsSync(folder)) return files;
+
+    for (const entry of fs.readdirSync(folder, { recursive: true, withFileTypes: true })) {
+        if (entry.isFile() && entry.name.toLowerCase().endsWith('.pdf')) files.set(entry.name, path.join(entry.parentPath, entry.name));
+    }
+
+    return files;
+}
 
 // The stored name of a statement's PDF in the attachments folder: the same on every machine, so a database copied from
 // production finds it on the development machine too
 const statementFile = name => `bank-${name}.pdf`;
 
-// Each line of a bank statement gets the statement's PDF (data/banking/<name>.pdf) as an attachment. The file is copied
+// Each line of a bank statement gets the statement's PDF (data/banking/<name>.pdf, or in a folder of it) as an attachment. The file is copied
 // once into the attachments folder and shared by the attachments of every line. The lines are found as importBanking
 // wrote them: an expense of the provider with the same date, amount and description (an expense changed since is not
 // linked; identical lines of one statement are all linked). Done once per statement, when its PDF is there; the copy is
@@ -382,14 +396,15 @@ const statementFile = name => `bank-${name}.pdf`;
 async function linkBankStatements(db, statements) {
     const provider = await db.get('SELECT id FROM resource WHERE code = ?', [PROVIDER_CODE]);
     const folder = attachmentsPath();
+    const pdfs = pdfFiles(BANKING_FOLDER);
 
     if (!provider) return;
 
     for (const [name, transactions] of Object.entries(statements)) {
-        const source = path.join(BANKING_FOLDER, `${name}.pdf`);
+        const source = pdfs.get(`${name}.pdf`);
         const statement = await db.get('SELECT file FROM bank_statement WHERE name = ?', [name]);
 
-        if (!/^[\w.-]+$/.test(name) || !statement || !fs.existsSync(source)) continue;
+        if (!/^[\w.-]+$/.test(name) || !statement || !source) continue;
 
         const file = statementFile(name);
         const target = path.join(folder, file);

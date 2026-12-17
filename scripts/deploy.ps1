@@ -170,19 +170,23 @@ foreach ($File in "private/banking.json", "private/expense_attachments.json") {
     }
 }
 
-# The PDFs that the site attaches to the expenses when it starts: the bank statements and the scanned receipts
-foreach ($Folder in "data/banking", "data/expenses") {
-    $Documents = @(Get-ChildItem $Folder -Filter *.pdf -File -ErrorAction SilentlyContinue | ForEach-Object { "$Folder/$($_.Name)" })
+# The PDFs that the site attaches to the expenses when it starts: the bank statements and the scanned receipts, in the
+# same folders as here (e.g. the statements of each account and year in their own folder)
+foreach ($Root in "data/banking", "data/expenses") {
+    $Folders = @(Get-ChildItem $Root -Filter *.pdf -File -Recurse -ErrorAction SilentlyContinue | Group-Object DirectoryName)
 
-    if ($Documents.Count) {
+    foreach ($Group in $Folders) {
+        $Folder = [System.IO.Path]::GetRelativePath((Get-Location).Path, $Group.Name).Replace('\', '/')
+        $Documents = @($Group.Group | ForEach-Object { "$Folder/$($_.Name)" })
+
         Write-Host "Sending $($Documents.Count) documents of $Folder..."
-        ssh $SERVER "mkdir -p $APP_DIR/$Folder && chmod 700 $APP_DIR/$Folder"
+        ssh $SERVER "mkdir -p '$APP_DIR/$Folder' && chmod 700 '$APP_DIR/$Root' '$APP_DIR/$Folder'"
         Assert-Success "Cannot create $Folder on the server"
 
         scp -q @Documents "${SERVER}:$APP_DIR/$Folder/"
         Assert-Success "Cannot send the documents of $Folder"
 
-        ssh $SERVER "chmod 600 $APP_DIR/$Folder/*.pdf"
+        ssh $SERVER "chmod 600 '$APP_DIR/$Folder'/*.pdf"
         Assert-Success "Cannot protect the documents of $Folder on the server"
     }
 }

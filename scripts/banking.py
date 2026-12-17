@@ -1,11 +1,12 @@
-"""Read the BMO statements (chequing, savings, Mastercard) of data/banking/*.pdf into private/banking.json, which
+"""Read the BMO statements (chequing, savings, Mastercard) of data/banking/ into private/banking.json, which
 src/secure_db.js imports as expenses of SLCTI when the site starts, one statement at a time.
 
 Usage: python scripts/banking.py (needs pdfplumber: pip install pdfplumber)
 
 Every bank line is checked against the running balance, every statement against its closing totals and the opening
 balance of the next one, and every card statement against its subtotal and credits: the file is not written on an error.
-Both folders stay out of Git: the statements and their transactions are bank data.
+Both folders stay out of Git: the statements and their transactions are bank data. The statements are named
+<account>_<YYYY-MM>.pdf (the month they close), directly in data/banking/ or in a folder of it (e.g. one per year).
 """
 import glob, json, os, re, sys
 import pdfplumber
@@ -114,7 +115,7 @@ def card(path):
 
 
 statements, errors, chains = {}, [], {}
-for f in sorted(glob.glob(os.path.join(SOURCE, '*.pdf'))):
+for f in sorted(glob.glob(os.path.join(SOURCE, '**', '*.pdf'), recursive=True), key=os.path.basename):
     name = os.path.basename(f)[:-4]
     rows, problems, chain = (card if name.startswith('mastercard') else bank)(f)
     statements[name] = rows
