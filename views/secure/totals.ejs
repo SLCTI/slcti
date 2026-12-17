@@ -22,7 +22,7 @@
                             <td class="calc"></td>
                             <td class="calc">
                                 <select name="month" form="filters" aria-label="<%= t('Month') %>" title="<%= t('Month') %>">
-                                    <option value=""><%= t('All') %></option>
+                                    <option value="all"><%= t('All') %></option>
                                     <% months.forEach(month => { %>
                                         <option value="<%= month %>" <%= month === filters.month ? 'selected' : '' %>><%= month %></option>
                                     <% }); %>
@@ -56,7 +56,7 @@
                                 <%- include('yes_no_filter', { name: 'difference', label: t('Difference'), value: filters.difference }) %>
                             </td>
                             <td class="actions">
-                                <a href="/secure/totals?customer=&payer=&month=&payment=&difference="class="button small secondary" title="<%= t('Clear filters') %>" aria-label="<%= t('Clear filters') %>"><%- include('icon', { name: 'clear' }) %></a>
+                                <a href="/secure/totals?month=all"class="button small secondary" title="<%= t('Clear filters') %>" aria-label="<%= t('Clear filters') %>"><%- include('icon', { name: 'clear' }) %></a>
                             </td>
                         </tr>
                     </thead>

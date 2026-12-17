@@ -47,6 +47,20 @@ document.addEventListener('change', event => {
     }
 });
 
+// Filter forms only put their filled fields in the address; with a date range, "dates=all" says that both dates were
+// emptied (every date), since no date at all means the current month
+document.addEventListener('formdata', event => {
+    const form = event.target;
+
+    if (!form.hasAttribute('data-auto-submit') || form.method !== 'get') return;
+
+    for (const [name, value] of [...event.formData]) if (value === '') event.formData.delete(name);
+
+    const range = [...form.elements].some(field => field.name === 'from' && field.type === 'date');
+
+    if (range && !event.formData.has('from') && !event.formData.has('to')) event.formData.set('dates', 'all');
+});
+
 // Submit filter forms as soon as one of their fields changes; a date typed digit by digit is only complete once its
 // year is (0002, 0020 and 0202 are valid dates on the way to 2026)
 document.addEventListener('change', event => {

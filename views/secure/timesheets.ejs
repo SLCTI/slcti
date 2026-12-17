@@ -30,11 +30,13 @@
                                     <% }); %>
                                 </select>
                             </td>
-                            <td>
-                                <%- include('yes_no_filter', { name: 'hours', label: t('Hours'), value: filters.hours }) %>
-                            </td>
-                            <td class="num">
-                                <%- include('yes_no_filter', { name: 'units', label: t('Units'), value: filters.units }) %>
+                            <%# One filter for the Hours and Units columns: time entries have hours, expenses have units %>
+                            <td colspan="2">
+                                <select name="type" form="filters" aria-label="<%= t('Type') %>" title="<%= t('Type') %>">
+                                    <option value=""><%= t('All entries') %></option>
+                                    <option value="time" <%= filters.type === 'time' ? 'selected' : '' %>><%= t('Time') %></option>
+                                    <option value="expense" <%= filters.type === 'expense' ? 'selected' : '' %>><%= t('Expense') %></option>
+                                </select>
                             </td>
                             <td></td>
                             <td class="num calc"><input type="search" name="subtotal" form="filters" value="<%= filters.subtotal %>" inputmode="decimal" placeholder="0.00" aria-label="<%= t('Subtotal') %>"></td>
@@ -46,7 +48,7 @@
                                 <%- include('yes_no_filter', { name: 'attachments', label: t('Attachments'), value: filters.attachments }) %>
                             </td>
                             <td class="actions">
-                                <a href="/secure/timesheets?customer=&from=&to=&hours=&units=&attachments=&description=&subtotal=&total=" class="button small secondary" title="<%= t('Clear filters') %>" aria-label="<%= t('Clear filters') %>"><%- include('icon', { name: 'clear' }) %></a>
+                                <a href="/secure/timesheets?dates=all" class="button small secondary" title="<%= t('Clear filters') %>" aria-label="<%= t('Clear filters') %>"><%- include('icon', { name: 'clear' }) %></a>
                             </td>
                         </tr>
                     </thead>

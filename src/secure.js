@@ -68,7 +68,7 @@ const UPLOAD_ERRORS = {
 };
 
 // The Totals list is filtered by a month ("YYYY-MM") picked among the months of its invoices and the current month, which
-// is the default; an empty month shows every invoice
+// is the default; "all" shows every invoice
 function currentMonth() {
     const now = new Date();
 
@@ -83,8 +83,19 @@ function pickMonth(query, months) {
     return months.includes(query.month) ? query.month : '';
 }
 
+// The filters of a list as a query string, as the filter forms send them: without the empty ones, and with "all" for
+// the month or the dates when every month or date is shown
+function filterQuery(filters) {
+    const query = { ...filters };
+
+    if ('month' in query) query.month ||= 'all';
+
+    return new URLSearchParams(Object.entries(query).filter(([, value]) => value !== '' && value != null)).toString();
+}
+
 // The Time & Expenses and Logs lists are filtered by a date range ("YYYY-MM-DD", either end optional): the current month
-// when neither date is given, every date when both are empty (as the clear-filters button sends them)
+// when neither date is given, every date with "dates=all" (sent by the filter form when both dates are empty, and by the
+// clear-filters button)
 function monthRange(month) {
     const [year, number] = month.split('-').map(Number);
     const last = new Date(Date.UTC(year, number, 0)).getUTCDate();
@@ -93,9 +104,12 @@ function monthRange(month) {
 }
 
 function pickRange(query) {
-    if (query.from === undefined && query.to === undefined) return monthRange(currentMonth());
+    const range = { from: isDate(query.from) ? query.from : '', to: isDate(query.to) ? query.to : '' };
 
-    return { from: isDate(query.from) ? query.from : '', to: isDate(query.to) ? query.to : '' };
+    if (range.from || range.to) return { ...range, dates: '' };
+    if (query.dates === 'all') return { ...range, dates: 'all' };
+
+    return { ...monthRange(currentMonth()), dates: '' };
 }
 
 const inRange = (date, range) => (!range.from || date >= range.from) && (!range.to || date <= range.to);
@@ -511,7 +525,7 @@ function createSecureRouter({ db, logger, production }) {
     async function findEntries(query, own) {
         const hours = readFilters(query, 't', own);
         const expenses = readFilters(query, 'e', own);
-        const filters = { ...hours.filters, hours: yesNo(query.hours), units: yesNo(query.units), attachments: yesNo(query.attachments),
+        const filters = { ...hours.filters, type: ['time', 'expense'].includes(query.type) ? query.type : '', attachments: yesNo(query.attachments),
             description: String(query.description ?? '').trim(), subtotal: amountSearch(query.subtotal), total: amountSearch(query.total) };
         const names = `${resourceName('s')} AS customer_name, ${resourceName('b')} AS billed_name`;
         const joins = alias => `LEFT JOIN resource s ON s.id = ${alias}.resource_id
@@ -530,8 +544,8 @@ function createSecureRouter({ db, logger, production }) {
             String(a.date).localeCompare(String(b.date)) || String(a.start ?? '').localeCompare(String(b.start ?? '')) ||
             String(a.customer_name).localeCompare(String(b.customer_name), undefined, { sensitivity: 'base' }) ||
             a.type.localeCompare(b.type) || a.id - b.id)
-            // Yes/No filters: whether the entry has hours (a time entry), units (an expense) and attachments
-            .filter(row => matches(filters.hours, row.type === 'hours') && matches(filters.units, row.unit != null) &&
+            // The kind of entry (time or expense) and the Yes/No filter of the attachments
+            .filter(row => (!filters.type || filters.type === (row.type === 'hours' ? 'time' : 'expense')) &&
                 matches(filters.attachments, row.attachments?.length > 0))
             // Searches: words in the description (accents and case ignored), digits of the subtotal and total
             .filter(row => normalize(row.description).includes(normalize(filters.description)) &&
@@ -552,7 +566,7 @@ function createSecureRouter({ db, logger, production }) {
         const sum = field => round(rows.reduce((total, row) => total + (row[field] || 0), 0));
         const totals = { hours: sum('hours'), units: sum('unit'), subtotal: sum('subtotal'), gst: sum('gst'), qst: sum('qst'), total: sum('total') };
 
-        res.render('secure/timesheets', { filters, rows, customers, totals, query: new URLSearchParams(filters).toString() });
+        res.render('secure/timesheets', { filters, rows, customers, totals, query: filterQuery(filters) });
     }));
 
     router.get('/timesheets.csv', asyncHandler(async (req, res) => {
@@ -1107,7 +1121,7 @@ function createSecureRouter({ db, logger, production }) {
         const sum = field => round(invoices.reduce((total, invoice) => total + invoice[field], 0));
 
         res.render('secure/totals', {
-            filters, months, invoices, customers, payers, subtotal: sum('subtotal'), gst: sum('gst'), qst: sum('qst'), total: sum('total'), paid: sum('paid'), query: new URLSearchParams(filters).toString()
+            filters, months, invoices, customers, payers, subtotal: sum('subtotal'), gst: sum('gst'), qst: sum('qst'), total: sum('total'), paid: sum('paid'), query: filterQuery(filters)
         });
     }));
 
