@@ -47,11 +47,13 @@ document.addEventListener('change', event => {
     }
 });
 
-// Submit filter forms as soon as one of their fields changes
+// Submit filter forms as soon as one of their fields changes; a date typed digit by digit is only complete once its
+// year is (0002, 0020 and 0202 are valid dates on the way to 2026)
 document.addEventListener('change', event => {
     const form = event.target.form;
+    const partialDate = event.target.type === 'date' && event.target.value && event.target.value < '1900';
 
-    if (form && form.hasAttribute('data-auto-submit')) form.requestSubmit();
+    if (form && form.hasAttribute('data-auto-submit') && !partialDate) form.requestSubmit();
 });
 
 // Sort the rows of a table by clicking its column headers (tables with the "sortable" class)

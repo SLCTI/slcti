@@ -67,8 +67,8 @@ const UPLOAD_ERRORS = {
     LIMIT_FILE_COUNT: 'At most 10 attachments can be sent at once.'
 };
 
-// The lists are filtered by a month ("YYYY-MM") picked among the months of their data and the current month, which is
-// the default; an empty month shows every date
+// The Totals list is filtered by a month ("YYYY-MM") picked among the months of its invoices and the current month, which
+// is the default; an empty month shows every invoice
 function currentMonth() {
     const now = new Date();
 
@@ -82,6 +82,23 @@ function pickMonth(query, months) {
 
     return months.includes(query.month) ? query.month : '';
 }
+
+// The Time & Expenses and Logs lists are filtered by a date range ("YYYY-MM-DD", either end optional): the current month
+// when neither date is given, every date when both are empty (as the clear-filters button sends them)
+function monthRange(month) {
+    const [year, number] = month.split('-').map(Number);
+    const last = new Date(Date.UTC(year, number, 0)).getUTCDate();
+
+    return { from: `${month}-01`, to: `${month}-${String(last).padStart(2, '0')}` };
+}
+
+function pickRange(query) {
+    if (query.from === undefined && query.to === undefined) return monthRange(currentMonth());
+
+    return { from: isDate(query.from) ? query.from : '', to: isDate(query.to) ? query.to : '' };
+}
+
+const inRange = (date, range) => (!range.from || date >= range.from) && (!range.to || date <= range.to);
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -401,13 +418,14 @@ function createSecureRouter({ db, logger, production }) {
         const all = (await db.all('SELECT id, attempted, ip, username, success FROM login_attempts ORDER BY attempted, id'))
             .map(attempt => ({ ...attempt, attempted: LOG_TIME.format(new Date(attempt.attempted.replace(' ', 'T') + 'Z')) }));
         const filters = {
-            attempted: String(req.query.attempted || '').trim(),
+            ...pickRange(req.query),
             ip: String(req.query.ip || '').trim(),
             username: String(req.query.username || '').trim(),
             status: ['success', 'failure'].includes(req.query.status) ? req.query.status : ''
         };
-        const searches = ['attempted', 'ip', 'username'].filter(key => filters[key]);
-        const attempts = all.filter(attempt =>
+        const searches = ['ip', 'username'].filter(key => filters[key]);
+        // The dates are those of Montréal, as shown
+        const attempts = all.filter(attempt => inRange(attempt.attempted.slice(0, 10), filters) &&
             searches.every(key => normalize(attempt[key]).includes(normalize(filters[key]))) &&
             (!filters.status || (attempt.success ? 'success' : 'failure') === filters.status));
 
@@ -452,23 +470,19 @@ function createSecureRouter({ db, logger, production }) {
     const amountMatches = (search, amount) => !search ||
         (amount != null && (search.startsWith('-') ? amount.toFixed(2) : Math.abs(amount).toFixed(2)).includes(search));
 
-    // Customer and month filters, for the timesheet (t) or expense (e) table
-    function readFilters(query, alias, own, months) {
-        const filters = { customer: query.customer || '', month: pickMonth(query, months) };
+    // Customer and date range filters, for the timesheet (t) or expense (e) table
+    function readFilters(query, alias, own) {
+        const filters = { customer: query.customer || '', ...pickRange(query) };
         const conditions = [];
         const params = [];
 
         if (own) { conditions.push(ownEntries(alias)); params.push(own); }
         if (filters.customer) { conditions.push(`${alias}.resource_id = ?`); params.push(filters.customer); }
-        if (filters.month) { conditions.push(`substr(${alias}.date, 1, 7) = ?`); params.push(filters.month); }
+        if (filters.from) { conditions.push(`${alias}.date >= ?`); params.push(filters.from); }
+        if (filters.to) { conditions.push(`${alias}.date <= ?`); params.push(filters.to); }
 
         return { filters, where: conditions.length ? 'WHERE ' + conditions.join(' AND ') : '', params };
     }
-
-    // The months of the entries of a table (a client's own entries only) and the current month, in chronological order
-    const listMonths = async (table, own) => withCurrentMonth((await db.all(
-        `SELECT DISTINCT substr(x.date, 1, 7) AS month FROM ${table} x WHERE x.date IS NOT NULL${own ? ` AND ${ownEntries('x')}` : ''}`,
-        own ? [own] : [])).map(row => row.month));
 
     const listCustomers = () => db.all(`SELECT r.id, ${resourceName('r')} AS name FROM resource r ORDER BY name COLLATE NOCASE`);
 
@@ -495,9 +509,8 @@ function createSecureRouter({ db, logger, production }) {
     // The hours and expenses of a month and client, by date, with their subtotal, taxes, total, description and
     // attachments (for a client, its own entries only)
     async function findEntries(query, own) {
-        const months = withCurrentMonth([...await listMonths('timesheet', own), ...await listMonths('expense', own)]);
-        const hours = readFilters(query, 't', own, months);
-        const expenses = readFilters(query, 'e', own, months);
+        const hours = readFilters(query, 't', own);
+        const expenses = readFilters(query, 'e', own);
         const filters = { ...hours.filters, hours: yesNo(query.hours), units: yesNo(query.units), attachments: yesNo(query.attachments),
             description: String(query.description ?? '').trim(), subtotal: amountSearch(query.subtotal), total: amountSearch(query.total) };
         const names = `${resourceName('s')} AS customer_name, ${resourceName('b')} AS billed_name`;
@@ -525,12 +538,12 @@ function createSecureRouter({ db, logger, production }) {
                 amountMatches(filters.subtotal, row.subtotal) && amountMatches(filters.total, row.total))
             .map(row => ({ ...row, attachments: row.attachments || [] }));
 
-        return { filters, months, rows };
+        return { filters, rows };
     }
 
     router.get('/timesheets', asyncHandler(async (req, res) => {
         const own = ownId(req);
-        const { filters, months, rows } = await findEntries(req.query, own);
+        const { filters, rows } = await findEntries(req.query, own);
         // The clients that have hours or expenses
         const customers = [...new Map([
             ...await listUsedResources('timesheet', own),
@@ -539,7 +552,7 @@ function createSecureRouter({ db, logger, production }) {
         const sum = field => round(rows.reduce((total, row) => total + (row[field] || 0), 0));
         const totals = { hours: sum('hours'), units: sum('unit'), subtotal: sum('subtotal'), gst: sum('gst'), qst: sum('qst'), total: sum('total') };
 
-        res.render('secure/timesheets', { filters, months, rows, customers, totals, query: new URLSearchParams(filters).toString() });
+        res.render('secure/timesheets', { filters, rows, customers, totals, query: new URLSearchParams(filters).toString() });
     }));
 
     router.get('/timesheets.csv', asyncHandler(async (req, res) => {
@@ -652,7 +665,7 @@ function createSecureRouter({ db, logger, production }) {
     }
 
     // After saving, the list shows the month of the entry
-    const listMonth = date => `/secure/timesheets?month=${String(date).slice(0, 7)}`;
+    const listMonth = date => `/secure/timesheets?${new URLSearchParams(monthRange(String(date).slice(0, 7)))}`;
 
     // Hours: a date with start and end times
     function readTimesheet(body) {

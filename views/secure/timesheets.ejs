@@ -19,12 +19,7 @@
                         <tr class="filter-row calc">
                             <td class="calc"></td>
                             <td>
-                                <select name="month" form="filters" aria-label="<%= t('Month') %>" title="<%= t('Month') %>">
-                                    <option value=""><%= t('All') %></option>
-                                    <% months.forEach(month => { %>
-                                        <option value="<%= month %>" <%= month === filters.month ? 'selected' : '' %>><%= month %></option>
-                                    <% }); %>
-                                </select>
+                                <%- include('date_range_filter', { filters }) %>
                             </td>
                             <td class="calc"></td>
                             <td>
@@ -51,7 +46,7 @@
                                 <%- include('yes_no_filter', { name: 'attachments', label: t('Attachments'), value: filters.attachments }) %>
                             </td>
                             <td class="actions">
-                                <a href="/secure/timesheets?customer=&month=&hours=&units=&attachments=&description=&subtotal=&total=" class="button small secondary" title="<%= t('Clear filters') %>" aria-label="<%= t('Clear filters') %>"><%- include('icon', { name: 'clear' }) %></a>
+                                <a href="/secure/timesheets?customer=&from=&to=&hours=&units=&attachments=&description=&subtotal=&total=" class="button small secondary" title="<%= t('Clear filters') %>" aria-label="<%= t('Clear filters') %>"><%- include('icon', { name: 'clear' }) %></a>
                             </td>
                         </tr>
                     </thead>

@@ -151,6 +151,12 @@ form.inline {
     margin-top: 4px;
 }
 
+/* Start and end dates, one above the other at the same width */
+.filter-row input[type='date'] {
+    padding: 3px 4px;
+    width: 8.8em;
+}
+
 .button.secondary {
     background: #6c757d;
 }

@@ -16,7 +16,7 @@
                     <thead>
                         <tr><th><%= t('Date/time') %></th><th><%= t('IP') %></th><th><%= t('Username') %></th><th><%= t('Status') %></th><th></th></tr>
                         <tr class="filter-row">
-                            <td><input type="search" name="attempted" form="filters" value="<%= filters.attempted %>" inputmode="numeric" placeholder="<%= t('yyyy-mm-dd') %>" aria-label="<%= t('Date/time') %>"></td>
+                            <td><%- include('date_range_filter', { filters }) %></td>
                             <td><input type="search" name="ip" form="filters" value="<%= filters.ip %>" spellcheck="false" placeholder="<%= t('Search') %>" aria-label="<%= t('IP') %>"></td>
                             <td><input type="search" name="username" form="filters" value="<%= filters.username %>" autocapitalize="none" spellcheck="false" placeholder="<%= t('Search') %>" aria-label="<%= t('Username') %>"></td>
                             <td>
@@ -27,7 +27,7 @@
                                 </select>
                             </td>
                             <td class="actions">
-                                <a href="/secure/logs" class="button small secondary" title="<%= t('Clear filters') %>" aria-label="<%= t('Clear filters') %>"><%- include('icon', { name: 'clear' }) %></a>
+                                <a href="/secure/logs?from=&to=" class="button small secondary" title="<%= t('Clear filters') %>" aria-label="<%= t('Clear filters') %>"><%- include('icon', { name: 'clear' }) %></a>
                             </td>
                         </tr>
                     </thead>

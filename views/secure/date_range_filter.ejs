@@ -1,0 +1,3 @@
+                                <%# Start and end dates of a list (the current month by default, every date when both are empty) %>
+                                <input type="date" name="from" form="filters" value="<%= filters.from %>" max="<%= filters.to %>" aria-label="<%= t('Start') %>" title="<%= t('Start') %>">
+                                <input type="date" name="to" form="filters" value="<%= filters.to %>" min="<%= filters.from %>" aria-label="<%= t('End') %>" title="<%= t('End') %>">
