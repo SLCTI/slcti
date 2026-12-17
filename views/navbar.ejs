@@ -31,7 +31,7 @@
                         <div class="menu-secure">
                             <% if (locals.isAdmin) { %><%- link('/secure/resources', 'organisations', t('Organisations')) %><%- link('/secure/users', 'users', t('Users')) %><% } %>
                             <% if (session.role !== 'client') { %>
-                            <%- link('/secure/timesheets', 'timesheets', t('Timesheets')) %>
+                            <%- link('/secure/timesheets', 'timesheets', t('Time & Expenses')) %>
                             <% } %>
                             <%- link('/secure/invoices', 'invoices', t('Invoices')) %>
                             <%- link('/secure/totals', 'totals', t('Totals')) %>

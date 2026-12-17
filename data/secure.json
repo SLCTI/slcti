@@ -1,6 +1,6 @@
 {
     "_comment": "French labels of the secure section, keyed by their English text; data from the database is never translated",
-    "Timesheets": "Feuilles de temps",
+    "Time & Expenses": "Heures et dépenses",
     "Invoices": "Factures",
     "Totals": "Totaux",
     "Log out": "Déconnexion",

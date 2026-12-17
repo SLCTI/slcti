@@ -1,4 +1,4 @@
-<%- include('header', { title: t('Timesheets') }) %>
+<%- include('header', { title: t('Time & Expenses') }) %>
 <%
     const money = value => value != null ? value.toFixed(2) + ' $' : '';
     // Hours as "9:00 - 9:30 (0,50)": times without their leading zero, and the number of hours with a decimal comma
@@ -6,7 +6,7 @@
     const decimal = value => value != null ? value.toFixed(2).replace('.', ',') : '';
 %>
             <div class="toolbar">
-                <h1><%= t('Timesheets') %></h1>
+                <h1><%= t('Time & Expenses') %></h1>
             </div>
 
             <%# The filter fields live in the table and are tied to this form by their form attribute %>

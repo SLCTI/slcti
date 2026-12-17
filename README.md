@@ -109,7 +109,7 @@ cat /etc/ssl/certs/slcti.csr
 ```
 
 ### Secure section
-Organisations, users, timesheets, invoices and totals are available at `/secure`. The Timesheets page lists and enters both the hours and the expenses (one form, whose type shows the fields of each); they stay in their own tables, `timesheet` and `expense`. Payments are added from the Totals page, where they are matched to the invoices. Everything is stored in a single SQLite database, `private/slcti.db`, which is ignored by Git and created on first start. Set `SLCTI_DATABASE` in `.env` to store it elsewhere. The table definitions are in `src/secure_db.js`.
+Organisations, users, timesheets, invoices and totals are available at `/secure`. The Time & Expenses page lists and enters both the hours and the expenses (one form, whose type shows the fields of each); they stay in their own tables, `timesheet` and `expense`. Payments are added from the Totals page, where they are matched to the invoices. Everything is stored in a single SQLite database, `private/slcti.db`, which is ignored by Git and created on first start. Set `SLCTI_DATABASE` in `.env` to store it elsewhere. The table definitions are in `src/secure_db.js`.
 
 The database is encrypted with SQLCipher. Its key is `SLCTI_DATABASE_KEY` in `.env` (see `.env.example`), which is never committed: keep a copy of it in a password manager, since the data cannot be read without it. SQLite tools without SQLCipher support (such as `sqlite3` or the SQLTools extension) cannot open the file.
 
