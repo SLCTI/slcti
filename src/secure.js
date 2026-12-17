@@ -386,6 +386,10 @@ function createSecureRouter({ db, logger, production }) {
     // The own entries of a client: those of its organisation and of the organisations billed to it (one parameter)
     const ownEntries = alias => `${alias}.resource_id IN (SELECT id FROM resource WHERE ? IN (id, billed_resource_id))`;
 
+    // Yes/No filters ("yes", "no" or "" for all): a value is kept when the filter is empty or matches it
+    const yesNo = value => ['yes', 'no'].includes(value) ? value : '';
+    const matches = (filter, value) => !filter || (filter === 'yes') === value;
+
     // Customer and month filters, for the timesheet (t) or expense (e) table
     function readFilters(query, alias, own, months) {
         const filters = { customer: query.customer || '', month: pickMonth(query, months) };
@@ -432,6 +436,7 @@ function createSecureRouter({ db, logger, production }) {
         const months = withCurrentMonth([...await listMonths('timesheet', own), ...await listMonths('expense', own)]);
         const hours = readFilters(query, 't', own, months);
         const expenses = readFilters(query, 'e', own, months);
+        const filters = { ...hours.filters, hours: yesNo(query.hours), units: yesNo(query.units) };
         const names = `${resourceName('s')} AS customer_name, ${resourceName('b')} AS billed_name`;
         const joins = alias => `LEFT JOIN resource s ON s.id = ${alias}.resource_id
              LEFT JOIN resource b ON b.id = s.billed_resource_id`;
@@ -445,9 +450,11 @@ function createSecureRouter({ db, logger, production }) {
         ].sort((a, b) =>
             String(a.date).localeCompare(String(b.date)) || String(a.start ?? '').localeCompare(String(b.start ?? '')) ||
             String(a.customer_name).localeCompare(String(b.customer_name), undefined, { sensitivity: 'base' }) ||
-            a.type.localeCompare(b.type) || a.id - b.id);
+            a.type.localeCompare(b.type) || a.id - b.id)
+            // Yes/No filters: whether the entry has hours (a time entry) and whether it has units (an expense)
+            .filter(row => matches(filters.hours, row.type === 'hours') && matches(filters.units, row.unit != null));
 
-        return { filters: hours.filters, months, rows: isAdmin ? rows : rows.map(({ description, ...row }) => row) };
+        return { filters, months, rows: isAdmin ? rows : rows.map(({ description, ...row }) => row) };
     }
 
     router.get('/timesheets', asyncHandler(async (req, res) => {
@@ -872,13 +879,11 @@ function createSecureRouter({ db, logger, production }) {
 
         // The months of the invoices and the current month
         const months = withCurrentMonth(all.map(invoice => invoice.month));
-        const yesNo = value => ['yes', 'no'].includes(value) ? value : '';
         const filters = {
             customer: query.customer || '', payer: query.payer || '', month: pickMonth(query, months),
             payment: yesNo(query.payment), difference: yesNo(query.difference)
         };
         // Yes/No filters: whether the invoice has a payment, and whether its payment differs from its total
-        const matches = (filter, value) => !filter || (filter === 'yes') === value;
         const invoices = all.filter(invoice =>
             (!filters.customer || String(invoice.customer_id) === filters.customer) &&
             (!filters.payer || invoice.payers.some(id => String(id) === filters.payer)) &&
