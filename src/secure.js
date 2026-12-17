@@ -447,6 +447,11 @@ function createSecureRouter({ db, logger, production }) {
     const yesNo = value => ['yes', 'no'].includes(value) ? value : '';
     const matches = (filter, value) => !filter || (filter === 'yes') === value;
 
+    // Amount searches: "458,75", "458.75 $" or "458" find 458.75 and -458.75; a leading minus sign finds negative amounts only
+    const amountSearch = value => String(value ?? '').replace(/[\s\u00a0$]/g, '').replace(',', '.');
+    const amountMatches = (search, amount) => !search ||
+        (amount != null && (search.startsWith('-') ? amount.toFixed(2) : Math.abs(amount).toFixed(2)).includes(search));
+
     // Customer and month filters, for the timesheet (t) or expense (e) table
     function readFilters(query, alias, own, months) {
         const filters = { customer: query.customer || '', month: pickMonth(query, months) };
@@ -493,7 +498,8 @@ function createSecureRouter({ db, logger, production }) {
         const months = withCurrentMonth([...await listMonths('timesheet', own), ...await listMonths('expense', own)]);
         const hours = readFilters(query, 't', own, months);
         const expenses = readFilters(query, 'e', own, months);
-        const filters = { ...hours.filters, hours: yesNo(query.hours), units: yesNo(query.units) };
+        const filters = { ...hours.filters, hours: yesNo(query.hours), units: yesNo(query.units), attachments: yesNo(query.attachments),
+            description: String(query.description ?? '').trim(), subtotal: amountSearch(query.subtotal), total: amountSearch(query.total) };
         const names = `${resourceName('s')} AS customer_name, ${resourceName('b')} AS billed_name`;
         const joins = alias => `LEFT JOIN resource s ON s.id = ${alias}.resource_id
              LEFT JOIN resource b ON b.id = s.billed_resource_id`;
@@ -501,20 +507,23 @@ function createSecureRouter({ db, logger, production }) {
         const others = await db.all(
             `SELECT e.*, ${SUBTOTAL} AS subtotal, ${GST} AS gst_amount, ${QST} AS qst_amount, ${SUBTOTAL} + ${GST} + ${QST} AS total, ${names}
              FROM expense e ${joins('e')} ${expenses.where}`, expenses.params);
+        // The attachments of the expenses, shown in their own column
+        const attachments = await listAttachments();
         const rows = [
             ...timesheets.map(row => ({ ...row, type: 'hours', ...timesheetTaxes(row) })),
-            ...others.map(row => ({ ...row, type: 'expense', start: null, end: null, hours: null, gst: row.gst_amount, qst: row.qst_amount }))
+            ...others.map(row => ({ ...row, type: 'expense', start: null, end: null, hours: null, gst: row.gst_amount, qst: row.qst_amount,
+                attachments: attachments.get(row.id) || [] }))
         ].sort((a, b) =>
             String(a.date).localeCompare(String(b.date)) || String(a.start ?? '').localeCompare(String(b.start ?? '')) ||
             String(a.customer_name).localeCompare(String(b.customer_name), undefined, { sensitivity: 'base' }) ||
             a.type.localeCompare(b.type) || a.id - b.id)
-            // Yes/No filters: whether the entry has hours (a time entry) and whether it has units (an expense)
-            .filter(row => matches(filters.hours, row.type === 'hours') && matches(filters.units, row.unit != null));
-
-        // The attachments of the expenses are shown with their description
-        const attachments = await listAttachments();
-
-        for (const row of rows) row.attachments = row.type === 'expense' ? attachments.get(row.id) || [] : [];
+            // Yes/No filters: whether the entry has hours (a time entry), units (an expense) and attachments
+            .filter(row => matches(filters.hours, row.type === 'hours') && matches(filters.units, row.unit != null) &&
+                matches(filters.attachments, row.attachments?.length > 0))
+            // Searches: words in the description (accents and case ignored), digits of the subtotal and total
+            .filter(row => normalize(row.description).includes(normalize(filters.description)) &&
+                amountMatches(filters.subtotal, row.subtotal) && amountMatches(filters.total, row.total))
+            .map(row => ({ ...row, attachments: row.attachments || [] }));
 
         return { filters, months, rows };
     }

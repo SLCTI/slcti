@@ -137,6 +137,12 @@ form.inline {
 }
 
 /* Filters of numeric columns are right-aligned, like their title and values */
+.filter-row .num input {
+    width: 7em;
+    margin-left: auto;
+    text-align: right;
+}
+
 .filter-row .num select {
     margin-left: auto;
 }

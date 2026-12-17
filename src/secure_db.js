@@ -345,12 +345,27 @@ async function linkReceipts(db, receipts) {
         await db.exec('BEGIN');
 
         try {
-            for (const { code, date, amount, description } of expenses) {
-                const found = await db.all(
+            for (const { code, date, amount, description, create } of expenses) {
+                const find = () => db.all(
                     `SELECT e.id FROM expense e JOIN resource r ON r.id = e.resource_id
                      WHERE r.code = ? AND e.date = ? AND e.rate = ? AND e.description = ?
                        AND NOT EXISTS (SELECT 1 FROM expense_attachment a WHERE a.expense_id = e.id AND a.file = ?)`,
                     [code, date, amount, description, stored]);
+                let found = await find();
+
+                // A receipt without a bank line gets its own expense, like one: one unit at its total, taxes included
+                // (several receipts of one purchase share it)
+                if (create && !found.length && !await db.get(
+                    'SELECT 1 FROM expense e JOIN resource r ON r.id = e.resource_id WHERE r.code = ? AND e.date = ? AND e.rate = ? AND e.description = ?',
+                    [code, date, amount, description])) {
+                    const resource = await db.get('SELECT id FROM resource WHERE code = ?', [code]);
+
+                    if (!resource) throw new Error(`Cannot add the expense of ${file}: no resource with the code ${code}`);
+
+                    await db.run('INSERT INTO expense (resource_id, date, unit, rate, gst, qst, description) VALUES (?, ?, 1, ?, 0, 0, ?)',
+                        [resource.id, date, amount, description]);
+                    found = await find();
+                }
 
                 for (const { id } of found) {
                     await db.run('INSERT INTO expense_attachment (expense_id, name, file, type, size) VALUES (?, ?, ?, ?, ?)',

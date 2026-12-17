@@ -42,14 +42,16 @@
                                 <%- include('yes_no_filter', { name: 'units', label: t('Units'), value: filters.units }) %>
                             </td>
                             <td></td>
+                            <td class="num calc"><input type="search" name="subtotal" form="filters" value="<%= filters.subtotal %>" inputmode="decimal" placeholder="<%= t('Search') %>" aria-label="<%= t('Subtotal') %>"></td>
                             <td class="calc"></td>
                             <td class="calc"></td>
-                            <td class="calc"></td>
-                            <td class="calc"></td>
-                            <td></td>
-                            <td></td>
+                            <td class="num calc"><input type="search" name="total" form="filters" value="<%= filters.total %>" inputmode="decimal" placeholder="<%= t('Search') %>" aria-label="<%= t('Total') %>"></td>
+                            <td><input type="search" name="description" form="filters" value="<%= filters.description %>" placeholder="<%= t('Search') %>" aria-label="<%= t('Description') %>"></td>
+                            <td>
+                                <%- include('yes_no_filter', { name: 'attachments', label: t('Attachments'), value: filters.attachments }) %>
+                            </td>
                             <td class="actions">
-                                <a href="/secure/timesheets?customer=&month=&hours=&units=" class="button small secondary" title="<%= t('Clear filters') %>" aria-label="<%= t('Clear filters') %>"><%- include('icon', { name: 'clear' }) %></a>
+                                <a href="/secure/timesheets?customer=&month=&hours=&units=&attachments=&description=&subtotal=&total=" class="button small secondary" title="<%= t('Clear filters') %>" aria-label="<%= t('Clear filters') %>"><%- include('icon', { name: 'clear' }) %></a>
                             </td>
                         </tr>
                     </thead>
