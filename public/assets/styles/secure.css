@@ -243,12 +243,36 @@ table.calc th {
     width: 100%;
 }
 
-/* Attachments of an expense: one link a line in their column of the list, and one line each on its form */
+/* Attachments of an expense: icons in their column of the list (named by their tooltip), two a line; one line each on its form */
+.attachment-links {
+    max-width: 4.5em;
+}
+
 .attachment-links a {
-    align-items: center;
-    display: flex;
-    gap: 4px;
-    white-space: nowrap;
+    display: inline-block;
+    padding: 2px;
+}
+
+/* Tables with many columns: tighter cells and filters, so that they fit the width of the screen */
+table.compact th,
+table.compact td {
+    padding: 6px 5px;
+}
+
+table.compact th {
+    white-space: normal;
+}
+
+table.compact .filter-row select {
+    max-width: 7.5em;
+}
+
+table.compact .filter-row .num input {
+    width: 5.5em;
+}
+
+table.compact .filter-row input[name='description'] {
+    width: 100%;
 }
 
 .attachment a {

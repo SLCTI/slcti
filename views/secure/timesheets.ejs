@@ -13,9 +13,9 @@
             <form method="get" action="/secure/timesheets" id="filters" data-auto-submit></form>
 
             <div class="table-wrap">
-                <table class="sortable" data-sort-title="<%= t('Sort') %>">
+                <table class="sortable compact" data-sort-title="<%= t('Sort') %>">
                     <thead>
-                        <tr class="calc"><th class="num calc"><%= t('Week') %></th><th><%= t('Date') %></th><th class="calc"><%= t('Day') %></th><th><%= t('Client') %></th><th class="nowrap"><%= t('Hours') %></th><th class="num"><%= t('Units') %></th><th class="num"><%= t('Rate') %></th><th class="num calc"><%= t('Subtotal') %></th><th class="num calc"><%= t('GST (5 %)') %></th><th class="num calc"><%= t('QST (9.975 %)') %></th><th class="num calc"><%= t('Total') %></th><th><%= t('Description') %></th><th><%= t('Attachments') %></th><th></th></tr>
+                        <tr class="calc"><th class="num calc"><%= t('Week') %></th><th><%= t('Date') %></th><th class="calc"><%= t('Day') %></th><th><%= t('Client') %></th><th class="nowrap"><%= t('Hours') %></th><th class="num"><%= t('Units') %></th><th class="num"><%= t('Rate') %></th><th class="num calc"><%= t('Subtotal') %></th><th class="num calc"><%= t('GST (5 %)').replace(' %', '\u00a0%') %></th><th class="num calc"><%= t('QST (9.975 %)').replace(' %', '\u00a0%') %></th><th class="num calc"><%= t('Total') %></th><th><%= t('Description') %></th><th><%= t('Attachments') %></th><th></th></tr>
                         <tr class="filter-row calc">
                             <td class="calc"></td>
                             <td>
@@ -42,10 +42,10 @@
                                 <%- include('yes_no_filter', { name: 'units', label: t('Units'), value: filters.units }) %>
                             </td>
                             <td></td>
-                            <td class="num calc"><input type="search" name="subtotal" form="filters" value="<%= filters.subtotal %>" inputmode="decimal" placeholder="<%= t('Search') %>" aria-label="<%= t('Subtotal') %>"></td>
+                            <td class="num calc"><input type="search" name="subtotal" form="filters" value="<%= filters.subtotal %>" inputmode="decimal" placeholder="0.00" aria-label="<%= t('Subtotal') %>"></td>
                             <td class="calc"></td>
                             <td class="calc"></td>
-                            <td class="num calc"><input type="search" name="total" form="filters" value="<%= filters.total %>" inputmode="decimal" placeholder="<%= t('Search') %>" aria-label="<%= t('Total') %>"></td>
+                            <td class="num calc"><input type="search" name="total" form="filters" value="<%= filters.total %>" inputmode="decimal" placeholder="0.00" aria-label="<%= t('Total') %>"></td>
                             <td><input type="search" name="description" form="filters" value="<%= filters.description %>" placeholder="<%= t('Search') %>" aria-label="<%= t('Description') %>"></td>
                             <td>
                                 <%- include('yes_no_filter', { name: 'attachments', label: t('Attachments'), value: filters.attachments }) %>
@@ -67,7 +67,8 @@
                                 <td class="nowrap"><%= row.date %></td>
                                 <td class="calc"><%= row.date ? dayOfWeek(row.date) : '' %></td>
                                 <td><%= row.customer_name %></td>
-                                <td class="nowrap"><%= hours ? `${time(row.start)} - ${time(row.end)} (${decimal(row.hours)})` : '' %></td>
+                                <%# The times and the number of hours go on two lines when the table is short of space %>
+                                <td><% if (hours) { %><span class="nowrap"><%= time(row.start) %> - <%= time(row.end) %></span> <span class="nowrap">(<%= decimal(row.hours) %>)</span><% } %></td>
                                 <td class="num"><%= row.unit != null ? row.unit.toFixed(2) : '' %></td>
                                 <td class="num"><%= money(row.rate) %></td>
                                 <td class="num calc"><%= money(row.subtotal) %></td>
@@ -75,10 +76,10 @@
                                 <td class="num calc"><%= money(row.qst) %></td>
                                 <td class="num calc"><%= money(row.total) %></td>
                                 <td class="description"><%= row.description %></td>
-                                <%# One link per attachment of an expense, opened in a new tab %>
+                                <%# One icon per attachment of an expense, named by its tooltip, opened in a new tab %>
                                 <td class="attachment-links">
                                     <% row.attachments.forEach(attachment => { %>
-                                        <a href="<%= path %>/attachments/<%= attachment.id %>" target="_blank" rel="noopener" title="<%= attachment.name %>"><%- include('icon', { name: 'attachment' }) %><%= attachment.name %></a>
+                                        <a href="<%= path %>/attachments/<%= attachment.id %>" target="_blank" rel="noopener" title="<%= attachment.name %>" aria-label="<%= attachment.name %>"><%- include('icon', { name: 'attachment' }) %></a>
                                     <% }); %>
                                 </td>
                                 <%# Read-only roles see every column, without the actions %>
