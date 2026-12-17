@@ -115,6 +115,8 @@ Each expense can have attachments (receipts): PDFs and images (JPEG, PNG, GIF, W
 
 The lines imported from the bank statements are linked to their statement: when the site starts, each line of `private/banking.json` gets the statement's PDF (`data/banking/<name>.pdf`) as an attachment, once per statement. Each PDF is copied once into the attachments folder as `bank-<name>.pdf`, and that copy is shared by every line of the statement (it is only deleted once nothing uses it). A line is found by its date, amount and description as imported, so a line changed since is not linked. `bin/deploy.ps1` sends the PDFs of `data/banking/` to the server with `banking.json`.
 
+The scanned receipts of `data/expenses/` are attached the same way: `private/expense_attachments.json` lists each PDF with its display name and the expenses it goes to, found by their organisation, date, amount and description. When the site starts, each receipt is attached once (the `imported_attachment` table), so one removed afterwards stays removed. Its file is copied once into the attachments folder as `receipt-<file>`. `bin/deploy.ps1` sends the receipts and that file to the server with `scp`. Neither goes through Git: both are ignored, and the script refuses to commit them.
+
 The database is encrypted with SQLCipher. Its key is `SLCTI_DATABASE_KEY` in `.env` (see `.env.example`), which is never committed: keep a copy of it in a password manager, since the data cannot be read without it. SQLite tools without SQLCipher support (such as `sqlite3` or the SQLTools extension) cannot open the file.
 
 Keep every private file (database, backups, source spreadsheets) in `private/` and every secret in `.env`: neither is committed, and `private/` is not served by the web server.

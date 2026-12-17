@@ -126,6 +126,12 @@ const SCHEMA = `
         imported TEXT NOT NULL DEFAULT (DATETIME('now')),
         file VARCHAR
     );
+
+    -- The receipts of data/expenses already attached to their expenses (see linkReceipts), by file name
+    CREATE TABLE IF NOT EXISTS imported_attachment (
+        file VARCHAR PRIMARY KEY,
+        imported TEXT NOT NULL DEFAULT (DATETIME('now'))
+    );
 `;
 
 // The transactions of the bank statements, read from their PDFs by scripts/banking.py. The file holds bank data: it
@@ -296,7 +302,69 @@ async function openDatabase(file, key = databaseKey()) {
         await linkBankStatements(wrapper, statements);
     }
 
+    if (fs.existsSync(RECEIPTS_FILE)) await linkReceipts(wrapper, JSON.parse(fs.readFileSync(RECEIPTS_FILE, 'utf8')));
+
     return wrapper;
+}
+
+// The scanned receipts of data/expenses/ and the expenses each one goes to, written by hand after reading them: an
+// array of { file, name, expenses: [{ code, date, amount, description }] }. Like the bank data, the file and the
+// receipts stay out of Git, and scripts/deploy.ps1 sends them to the server with scp
+const RECEIPTS_FILE = path.resolve(__dirname, '..', 'private', 'expense_attachments.json');
+const RECEIPTS_FOLDER = path.resolve(__dirname, '..', 'data', 'expenses');
+
+// Each receipt is attached once to its expenses, found by their organisation, date, amount and description (the
+// same on every machine, unlike their ids), under its name. The file is copied once into the attachments folder as
+// receipt-<file> and shared by its expenses. A receipt is only linked once (imported_attachment), so one removed
+// from an expense afterwards stays removed; a copy that is missing while attachments still use it is made again
+async function linkReceipts(db, receipts) {
+    const folder = attachmentsPath();
+
+    for (const { file, name, expenses } of receipts) {
+        const source = path.join(RECEIPTS_FOLDER, path.basename(file));
+        const stored = `receipt-${path.basename(file)}`;
+        const target = path.join(folder, stored);
+        const done = await db.get('SELECT 1 FROM imported_attachment WHERE file = ?', [file]);
+        const used = await db.get('SELECT 1 FROM expense_attachment WHERE file = ? LIMIT 1', [stored]);
+
+        if ((done && !used) || !fs.existsSync(source)) continue;
+
+        if (!fs.existsSync(target)) {
+            const bytes = fs.readFileSync(source);
+
+            if (bytes.subarray(0, 5).toString('latin1') !== '%PDF-') throw new Error(`${source} is not a PDF`);
+
+            fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
+            fs.writeFileSync(target, bytes, { mode: 0o600 });
+        }
+
+        if (done) continue;
+
+        const size = fs.statSync(target).size;
+
+        await db.exec('BEGIN');
+
+        try {
+            for (const { code, date, amount, description } of expenses) {
+                const found = await db.all(
+                    `SELECT e.id FROM expense e JOIN resource r ON r.id = e.resource_id
+                     WHERE r.code = ? AND e.date = ? AND e.rate = ? AND e.description = ?
+                       AND NOT EXISTS (SELECT 1 FROM expense_attachment a WHERE a.expense_id = e.id AND a.file = ?)`,
+                    [code, date, amount, description, stored]);
+
+                for (const { id } of found) {
+                    await db.run('INSERT INTO expense_attachment (expense_id, name, file, type, size) VALUES (?, ?, ?, ?, ?)',
+                        [id, name, stored, 'application/pdf', size]);
+                }
+            }
+
+            await db.run('INSERT INTO imported_attachment (file) VALUES (?)', [file]);
+            await db.exec('COMMIT');
+        } catch (err) {
+            await db.exec('ROLLBACK');
+            throw err;
+        }
+    }
 }
 
 // The PDFs of the bank statements, read by scripts/banking.py; scripts/deploy.ps1 sends them to the server

@@ -81,7 +81,7 @@ Assert-Success "git add failed"
 
 # Settings, data and certificates are ignored by Git; never commit one that slipped through anyway
 $Private = git diff --cached --name-only --diff-filter=d | Where-Object {
-    $_ -ne '.env.example' -and $_ -match '(^|/)\.env(\.|$)|^private/|^data/(banking|billing|attachments)/|(^|/)config\.json$|\.(db|db-wal|db-shm|sqlite3?|xlsx?|xlsm|pem|key)$'
+    $_ -ne '.env.example' -and $_ -match '(^|/)\.env(\.|$)|^private/|^data/(banking|billing|attachments|expenses)/|(^|/)config\.json$|\.(db|db-wal|db-shm|sqlite3?|xlsx?|xlsm|pem|key)$'
 }
 
 if ($Private) {
@@ -157,32 +157,34 @@ if ($SendDatabase) {
     Assert-Success "Cannot send the database"
 }
 
-# The bank transactions (from scripts/banking.py), imported by the site when it starts: each statement only once
-$BANKING_FILE = "private/banking.json"
+# Private data read by the site when it starts, never through Git: the bank transactions (from scripts/banking.py),
+# imported once per statement, and the receipts of data/expenses with the expenses each one goes to, attached once
+foreach ($File in "private/banking.json", "private/expense_attachments.json") {
+    if (Test-Path $File) {
+        Write-Host "Sending $File..."
+        scp -q $File "${SERVER}:$APP_DIR/$File"
+        Assert-Success "Cannot send $File"
 
-if (Test-Path $BANKING_FILE) {
-    Write-Host "Sending $BANKING_FILE..."
-    scp -q $BANKING_FILE "${SERVER}:$APP_DIR/$BANKING_FILE"
-    Assert-Success "Cannot send $BANKING_FILE"
-
-    ssh $SERVER "chmod 600 $APP_DIR/$BANKING_FILE"
-    Assert-Success "Cannot protect $BANKING_FILE on the server"
+        ssh $SERVER "chmod 600 $APP_DIR/$File"
+        Assert-Success "Cannot protect $File on the server"
+    }
 }
 
-# The PDFs of the bank statements, attached by the site to the lines of each statement when it starts
-$BANKING_FOLDER = "data/banking"
-$Statements = @(Get-ChildItem $BANKING_FOLDER -Filter *.pdf -File -ErrorAction SilentlyContinue | ForEach-Object { "$BANKING_FOLDER/$($_.Name)" })
+# The PDFs that the site attaches to the expenses when it starts: the bank statements and the scanned receipts
+foreach ($Folder in "data/banking", "data/expenses") {
+    $Documents = @(Get-ChildItem $Folder -Filter *.pdf -File -ErrorAction SilentlyContinue | ForEach-Object { "$Folder/$($_.Name)" })
 
-if ($Statements.Count) {
-    Write-Host "Sending $($Statements.Count) bank statements..."
-    ssh $SERVER "mkdir -p $APP_DIR/$BANKING_FOLDER && chmod 700 $APP_DIR/$BANKING_FOLDER"
-    Assert-Success "Cannot create $BANKING_FOLDER on the server"
+    if ($Documents.Count) {
+        Write-Host "Sending $($Documents.Count) documents of $Folder..."
+        ssh $SERVER "mkdir -p $APP_DIR/$Folder && chmod 700 $APP_DIR/$Folder"
+        Assert-Success "Cannot create $Folder on the server"
 
-    scp -q @Statements "${SERVER}:$APP_DIR/$BANKING_FOLDER/"
-    Assert-Success "Cannot send the bank statements"
+        scp -q @Documents "${SERVER}:$APP_DIR/$Folder/"
+        Assert-Success "Cannot send the documents of $Folder"
 
-    ssh $SERVER "chmod 600 $APP_DIR/$BANKING_FOLDER/*.pdf"
-    Assert-Success "Cannot protect the bank statements on the server"
+        ssh $SERVER "chmod 600 $APP_DIR/$Folder/*.pdf"
+        Assert-Success "Cannot protect the documents of $Folder on the server"
+    }
 }
 
 # -------- Remote Deploy --------

@@ -4,6 +4,7 @@
 data/banking/
 data/billing/
 data/attachments/
+data/expenses/
 logs/
 node_modules/
 private/
