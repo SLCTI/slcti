@@ -168,15 +168,39 @@ async function importLoginAttempts(db) {
     for (const attempt of found) await db.run('INSERT INTO login_attempts (attempted, ip, username, success) VALUES (?, ?, ?, ?)', attempt);
 }
 
+// The files attached to an expense (receipts): the file is kept in the attachments folder (see attachmentsPath) under a
+// random name with the extension of its type, and its row goes with the expense. Created once the expense table has
+// its current columns: renaming that table (see normalizeEntries) would point the reference to the old one
+const EXPENSE_ATTACHMENT = `
+    CREATE TABLE IF NOT EXISTS expense_attachment (
+        id INTEGER PRIMARY KEY,
+        expense_id INTEGER NOT NULL REFERENCES expense (id) ON DELETE CASCADE,
+        name VARCHAR NOT NULL,
+        file VARCHAR NOT NULL,
+        type VARCHAR NOT NULL,
+        size INTEGER NOT NULL,
+        uploaded TEXT NOT NULL DEFAULT (DATETIME('now'))
+    );
+`;
+
 // Created once the tables have their current columns
 const INDEXES = `
+    ${EXPENSE_ATTACHMENT}
+
     CREATE INDEX IF NOT EXISTS ix_timesheet_date ON timesheet (date);
     CREATE INDEX IF NOT EXISTS ix_timesheet_resource_id ON timesheet (resource_id);
+    CREATE INDEX IF NOT EXISTS ix_expense_attachment_expense_id ON expense_attachment (expense_id);
 `;
 
 // Resolve the private database location (SLCTI_DATABASE); it must stay outside of Git (see .gitignore)
 function databasePath() {
     return path.resolve(__dirname, '..', process.env.SLCTI_DATABASE || 'private/slcti.db');
+}
+
+// Resolve the folder of the expense attachments (SLCTI_ATTACHMENTS); like the database, it stays outside of Git and
+// is never replaced by a deployment
+function attachmentsPath() {
+    return path.resolve(__dirname, '..', process.env.SLCTI_ATTACHMENTS || 'data/attachments');
 }
 
 // The database is encrypted with SQLCipher; its key comes from SLCTI_DATABASE_KEY
@@ -456,4 +480,4 @@ async function verifyPassword(password, stored) {
     return crypto.timingSafeEqual(actual, expected);
 }
 
-module.exports = { databasePath, openDatabase, hashPassword, verifyPassword, ROLES, PASSWORD_MIN_LENGTH, PROVIDER_CODE, USERNAME_LOGGED };
+module.exports = { databasePath, attachmentsPath, openDatabase, hashPassword, verifyPassword, ROLES, PASSWORD_MIN_LENGTH, PROVIDER_CODE, USERNAME_LOGGED };

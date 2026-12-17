@@ -1,8 +1,11 @@
 const crypto = require('crypto');
 const dns = require('dns');
+const fs = require('fs');
 const net = require('net');
+const path = require('path');
 const express = require('express');
-const { hashPassword, verifyPassword, ROLES, PASSWORD_MIN_LENGTH, PROVIDER_CODE, USERNAME_LOGGED } = require('./secure_db');
+const multer = require('multer');
+const { attachmentsPath, hashPassword, verifyPassword, ROLES, PASSWORD_MIN_LENGTH, PROVIDER_CODE, USERNAME_LOGGED } = require('./secure_db');
 
 const SESSION_COOKIE = 'sid';
 const SESSION_TTL = 12 * 60 * 60 * 1000; // 12 hours
@@ -39,6 +42,30 @@ const number = value => {
 };
 
 const isDate = value => /^\d{4}-\d{2}-\d{2}$/.test(value || '') && !isNaN(new Date(value));
+
+// The files that can be attached to an expense (receipts): PDFs and images only, recognized by their first bytes rather
+// than by the name or type sent by the browser, since they are shown in the browser. The extension of the stored file
+// comes from its type
+const ATTACHMENT_TYPES = [
+    { type: 'application/pdf', extension: '.pdf', matches: bytes => bytes.subarray(0, 5).toString('latin1') === '%PDF-' },
+    { type: 'image/jpeg', extension: '.jpg', matches: bytes => bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff },
+    { type: 'image/png', extension: '.png', matches: bytes => bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) },
+    { type: 'image/gif', extension: '.gif', matches: bytes => /^GIF8[79]a/.test(bytes.subarray(0, 6).toString('latin1')) },
+    { type: 'image/webp', extension: '.webp', matches: bytes => bytes.subarray(0, 4).toString('latin1') === 'RIFF' && bytes.subarray(8, 12).toString('latin1') === 'WEBP' },
+    { type: 'image/heic', extension: '.heic', matches: bytes => bytes.subarray(4, 8).toString('latin1') === 'ftyp' && /^(heic|heix|mif1|msf1)$/.test(bytes.subarray(8, 12).toString('latin1')) }
+];
+const ATTACHMENT_SIZE = 10 * 1024 * 1024; // 10 MB a file
+const ATTACHMENT_COUNT = 10; // Files sent at once
+
+const attachmentType = bytes => ATTACHMENT_TYPES.find(kind => kind.matches(bytes));
+
+// The forms that send attachments: the entry form, new or saved (the files are only sent for an expense)
+const UPLOAD_PATHS = /^\/(timesheets|timesheets\/\d+|expenses\/\d+)$/;
+
+const UPLOAD_ERRORS = {
+    LIMIT_FILE_SIZE: 'Each attachment must be 10 MB or less.',
+    LIMIT_FILE_COUNT: 'At most 10 attachments can be sent at once.'
+};
 
 // The lists are filtered by a month ("YYYY-MM") picked among the months of their data and the current month, which is
 // the default; an empty month shows every date
@@ -167,6 +194,38 @@ function createSecureRouter({ db, logger, production }) {
 
     // Load the session, if any
     router.use(sessionLoader(db));
+
+    // The entry form is sent as multipart/form-data, for the attachments of an expense. It is only read for an
+    // administrator (anyone else is refused before the files are received), in memory: nothing is written before the
+    // CSRF token below and the files are checked. The other fields come first in the form, so a file that is too large
+    // still leaves them, and its error is shown with the form
+    const upload = multer({
+        storage: multer.memoryStorage(),
+        // Browsers send the file names in UTF-8 (e.g. "reçu.pdf"), without saying so
+        defParamCharset: 'utf8',
+        limits: { fileSize: ATTACHMENT_SIZE, files: ATTACHMENT_COUNT, fields: 50, fieldSize: 100 * 1024 }
+    }).array('attachments', ATTACHMENT_COUNT);
+
+    router.use((req, res, next) => {
+        if (req.method !== 'POST' || !req.is('multipart/form-data')) return next();
+
+        if (req.session?.role !== 'admin' || !UPLOAD_PATHS.test(req.path)) {
+            logger.warn(`Rejected a multipart POST to /secure${req.path} from ${req.ip}`);
+
+            return res.status(403).send('Forbidden');
+        }
+
+        upload(req, res, err => {
+            if (err) {
+                req.body = req.body || {};
+                req.files = [];
+                req.uploadError = UPLOAD_ERRORS[err.code] || 'The attachments could not be read.';
+                logger.warn(`Upload refused for "${req.session.username}" on /secure${req.path}: ${err.message}`);
+            }
+
+            next();
+        });
+    });
 
     // Reject cross-site form submissions
     router.use((req, res, next) => {
@@ -317,17 +376,15 @@ function createSecureRouter({ db, logger, production }) {
     router.get(['/bills/:month/:customer', '/invoices/:month/:customer'], (req, res) =>
         res.redirect(301, '/secure/invoices?invoice=' + encodeURIComponent(`${req.params.month}/${req.params.customer}`)));
 
-    // Administrators can do everything; accountants can only read these pages (no organisations nor users), associates
-    // the same for now, and clients the invoices and totals only
-    const ACCOUNTANT_PAGES = ['/', '/timesheets', '/timesheets.csv', '/expenses', '/invoices', '/totals', '/totals.csv'];
-    const READ_ONLY_PAGES = {
-        accountant: ACCOUNTANT_PAGES,
-        associate: ACCOUNTANT_PAGES,
-        client: ['/', '/invoices', '/totals', '/totals.csv']
-    };
+    // Administrators can do everything; accountants can only read these pages (no organisations nor users), with every
+    // entry and attachment; associates the same for now; clients the same pages, limited to their own data (see ownId)
+    const READ_ONLY_PAGES = ['/', '/timesheets', '/timesheets.csv', '/expenses', '/invoices', '/totals', '/totals.csv'];
+    const READ_ONLY_PATHS = [/^\/expenses\/\d+\/attachments\/\d+$/];
+    const READERS = ['accountant', 'associate', 'client'];
+    const canRead = route => READ_ONLY_PAGES.includes(route) || READ_ONLY_PATHS.some(pattern => pattern.test(route));
 
     router.use((req, res, next) => {
-        if (req.session.role === 'admin' || (req.method === 'GET' && (READ_ONLY_PAGES[req.session.role] || []).includes(req.path))) return next();
+        if (req.session.role === 'admin' || (req.method === 'GET' && READERS.includes(req.session.role) && canRead(req.path))) return next();
 
         logger.warn(`Denied ${req.method} /secure${req.path} to "${req.session.username}" (${req.session.role})`);
         res.status(403).send('Forbidden');
@@ -430,9 +487,9 @@ function createSecureRouter({ db, logger, production }) {
         return { subtotal, gst, qst, total: round(subtotal + gst + qst) };
     }
 
-    // The hours and expenses of a month and client, by date, with their subtotal, taxes and total; descriptions are only
-    // shown to administrators
-    async function findEntries(query, isAdmin, own) {
+    // The hours and expenses of a month and client, by date, with their subtotal, taxes, total, description and
+    // attachments (for a client, its own entries only)
+    async function findEntries(query, own) {
         const months = withCurrentMonth([...await listMonths('timesheet', own), ...await listMonths('expense', own)]);
         const hours = readFilters(query, 't', own, months);
         const expenses = readFilters(query, 'e', own, months);
@@ -454,12 +511,17 @@ function createSecureRouter({ db, logger, production }) {
             // Yes/No filters: whether the entry has hours (a time entry) and whether it has units (an expense)
             .filter(row => matches(filters.hours, row.type === 'hours') && matches(filters.units, row.unit != null));
 
-        return { filters, months, rows: isAdmin ? rows : rows.map(({ description, ...row }) => row) };
+        // The attachments of the expenses are shown with their description
+        const attachments = await listAttachments();
+
+        for (const row of rows) row.attachments = row.type === 'expense' ? attachments.get(row.id) || [] : [];
+
+        return { filters, months, rows };
     }
 
     router.get('/timesheets', asyncHandler(async (req, res) => {
         const own = ownId(req);
-        const { filters, months, rows } = await findEntries(req.query, res.locals.isAdmin, own);
+        const { filters, months, rows } = await findEntries(req.query, own);
         // The clients that have hours or expenses
         const customers = [...new Map([
             ...await listUsedResources('timesheet', own),
@@ -472,10 +534,9 @@ function createSecureRouter({ db, logger, production }) {
     }));
 
     router.get('/timesheets.csv', asyncHandler(async (req, res) => {
-        const { isAdmin, t } = res.locals;
-        const { rows } = await findEntries(req.query, isAdmin, ownId(req));
-        const header = ['Type', 'Start', 'End', 'Client', 'Billed to', 'Hours', 'Units', 'Rate', 'Subtotal', 'GST (5 %)', 'QST (9.975 %)', 'Total',
-            ...(isAdmin ? ['Description'] : [])].map(t).map(csvValue);
+        const { t } = res.locals;
+        const { rows } = await findEntries(req.query, ownId(req));
+        const header = ['Type', 'Start', 'End', 'Client', 'Billed to', 'Hours', 'Units', 'Rate', 'Subtotal', 'GST (5 %)', 'QST (9.975 %)', 'Total', 'Description'].map(t).map(csvValue);
         const fixed = value => value == null ? '' : value.toFixed(2);
         const lines = rows.map(row => [
             t(row.type === 'hours' ? 'Time' : 'Expense'),
@@ -490,7 +551,7 @@ function createSecureRouter({ db, logger, production }) {
             fixed(row.gst),
             fixed(row.qst),
             fixed(row.total),
-            ...(isAdmin ? [row.description] : [])
+            row.description
         ].map(csvValue).join(','));
 
         res.setHeader('Content-Type', 'text/csv; charset=utf-8');
@@ -501,10 +562,77 @@ function createSecureRouter({ db, logger, production }) {
     const isTime = value => /^([01]\d|2[0-3]):[0-5]\d$/.test(value || '');
     const resourceId = value => parseInt(value, 10) || null;
 
+    // Attachments of the expenses: the files are in the attachments folder (data/attachments by default), outside of
+    // Git, so a deployment keeps them; their rows go with their expense
+    const ATTACHMENTS = attachmentsPath();
+    const attachmentFile = row => path.join(ATTACHMENTS, path.basename(row.file));
+
+    // The attachments of every expense, or of one, by expense id
+    async function listAttachments(expenseId = null) {
+        const rows = await db.all(
+            `SELECT id, expense_id, name, type, size FROM expense_attachment${expenseId ? ' WHERE expense_id = ?' : ''} ORDER BY id`,
+            expenseId ? [expenseId] : []);
+        const byExpense = new Map();
+
+        for (const row of rows) byExpense.set(row.expense_id, [...byExpense.get(row.expense_id) || [], row]);
+
+        return byExpense;
+    }
+
+    // The files sent with the form: each one must be a PDF or an image. The original name is kept for the downloads
+    function readAttachments(req) {
+        const errors = req.uploadError ? [req.uploadError] : [];
+        const files = (req.files || []).filter(file => file.size > 0).map(file => ({
+            name: path.basename(String(file.originalname || '').replace(/\\/g, '/')).replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 200) || 'attachment',
+            buffer: file.buffer,
+            kind: attachmentType(file.buffer)
+        }));
+
+        if (files.some(file => !file.kind)) errors.push('Only PDF and image files (JPEG, PNG, GIF, WebP, HEIC) can be attached.');
+
+        return { files, errors };
+    }
+
+    // Write the files, then add their rows; a file whose row cannot be added is removed. Only readable by the server
+    async function saveAttachments(expenseId, files) {
+        await fs.promises.mkdir(ATTACHMENTS, { recursive: true, mode: 0o700 });
+
+        for (const file of files) {
+            const stored = `${crypto.randomUUID()}${file.kind.extension}`;
+            const target = path.join(ATTACHMENTS, stored);
+
+            await fs.promises.writeFile(target, file.buffer, { flag: 'wx', mode: 0o600 });
+
+            try {
+                await db.run('INSERT INTO expense_attachment (expense_id, name, file, type, size) VALUES (?, ?, ?, ?, ?)',
+                    [expenseId, file.name, stored, file.kind.type, file.buffer.length]);
+            } catch (err) {
+                await fs.promises.rm(target, { force: true });
+                throw err;
+            }
+        }
+    }
+
+    // Remove attachments (rows first, then their files): those of the ids given, or every one of the expense
+    async function removeAttachments(expenseId, ids = null) {
+        const rows = (await db.all('SELECT id, file FROM expense_attachment WHERE expense_id = ?', [expenseId]))
+            .filter(row => !ids || ids.includes(row.id));
+
+        for (const row of rows) {
+            await db.run('DELETE FROM expense_attachment WHERE id = ?', [row.id]);
+            await fs.promises.rm(attachmentFile(row), { force: true });
+        }
+    }
+
     // One form for both kinds of entries: its type shows the fields of hours (start, end, hourly rate) or of an expense
-    // (units, rate, taxes). Billed to is not on it: it is the billed resource of the client (e.g. SPL is billed to Vigiteck)
-    async function renderEntryForm(res, entry, errors = []) {
-        res.status(errors.length ? 400 : 200).render('secure/timesheet_form', { entry, customers: await listCustomers(), errors });
+    // (units, rate, taxes, attachments). Billed to is not on it: it is the billed resource of the client (e.g. SPL is
+    // billed to Vigiteck). The files chosen are not kept when the form comes back with errors: they must be chosen again
+    async function renderEntryForm(res, entry, errors = [], filesSent = false) {
+        const attachments = entry.type === 'expense' && entry.id ? (await listAttachments(entry.id)).get(Number(entry.id)) || [] : [];
+
+        if (errors.length && filesSent) errors = [...errors, 'Choose the attachments again.'];
+
+        res.status(errors.length ? 400 : 200).render('secure/timesheet_form', { entry, attachments, customers: await listCustomers(), errors });
     }
 
     // After saving, the list shows the month of the entry
@@ -577,13 +705,18 @@ function createSecureRouter({ db, logger, production }) {
     router.post('/timesheets', asyncHandler(async (req, res) => {
         if (req.body.type === 'expense') {
             const { expense, errors } = readExpense(req.body);
+            const attachments = readAttachments(req);
 
-            if (errors.length) return renderEntryForm(res, expenseForm(expense), errors);
+            errors.push(...attachments.errors);
 
-            await db.run(
+            if (errors.length) return renderEntryForm(res, expenseForm(expense), errors, attachments.files.length > 0);
+
+            const { lastInsertRowid } = await db.run(
                 `INSERT INTO expense (${EXPENSE_FIELDS.join(', ')}) VALUES (${EXPENSE_FIELDS.map(() => '?').join(', ')})`,
                 EXPENSE_FIELDS.map(field => expense[field])
             );
+
+            await saveAttachments(lastInsertRowid, attachments.files);
 
             return res.redirect(listMonth(expense.date));
         }
@@ -634,23 +767,62 @@ function createSecureRouter({ db, logger, production }) {
         await renderEntryForm(res, expenseForm(expense));
     }));
 
-    router.post('/expenses/:id', asyncHandler(async (req, res) => {
+    // Saving an expense also adds the files chosen and removes the attachments that are checked
+    router.post('/expenses/:id', asyncHandler(async (req, res, next) => {
+        if (!await db.get('SELECT 1 FROM expense WHERE id = ?', [req.params.id])) return next();
+
         const { expense, errors } = readExpense(req.body);
+        const attachments = readAttachments(req);
+        const removed = [].concat(req.body.remove_attachment || []).map(id => parseInt(id, 10)).filter(Boolean);
 
         expense.id = req.params.id;
+        errors.push(...attachments.errors);
 
-        if (errors.length) return renderEntryForm(res, expenseForm(expense), errors);
+        if (errors.length) return renderEntryForm(res, expenseForm(expense), errors, attachments.files.length > 0);
 
         await db.run(
             `UPDATE expense SET ${EXPENSE_FIELDS.map(field => `${field} = ?`).join(', ')} WHERE id = ?`,
             [...EXPENSE_FIELDS.map(field => expense[field]), expense.id]
         );
+
+        if (removed.length) await removeAttachments(expense.id, removed);
+
+        await saveAttachments(expense.id, attachments.files);
         res.redirect(listMonth(expense.date));
     }));
 
     router.post('/expenses/:id/delete', asyncHandler(async (req, res) => {
+        await removeAttachments(req.params.id);
         await db.run('DELETE FROM expense WHERE id = ?', [req.params.id]);
         res.redirect('/secure/timesheets');
+    }));
+
+    // An attachment, shown in the browser (PDFs and images only, see ATTACHMENT_TYPES), under its original name; a
+    // client only reaches those of its own expenses (another one is not found, as in the list)
+    router.get('/expenses/:id/attachments/:attachment', asyncHandler(async (req, res, next) => {
+        const own = ownId(req);
+        const row = await db.get(
+            `SELECT a.name, a.file, a.type FROM expense_attachment a JOIN expense e ON e.id = a.expense_id
+             WHERE a.id = ? AND a.expense_id = ?${own ? ` AND ${ownEntries('e')}` : ''}`,
+            [req.params.attachment, req.params.id, ...(own ? [own] : [])]);
+
+        if (!row) return next();
+
+        const file = attachmentFile(row);
+
+        // The database is copied from production to the development machine, but not the files
+        if (!fs.existsSync(file)) {
+            logger.warn(`Attachment ${req.params.attachment} of expense ${req.params.id} is missing from ${ATTACHMENTS}`);
+
+            return res.status(404).send(res.locals.t('This attachment is missing from the server.'));
+        }
+
+        const ascii = row.name.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_');
+
+        res.setHeader('Content-Type', row.type);
+        res.setHeader('Content-Disposition', `inline; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(row.name)}`);
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.sendFile(file);
     }));
 
     // Invoices: calculated, one per month and client; the invoice is sent to the payer, else to the billed resource, else to the client

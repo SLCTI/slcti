@@ -237,6 +237,44 @@ table.calc th {
     width: 100%;
 }
 
+/* Attachments of an expense: links after its description in the list, and one line each on its form */
+.attachment-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 12px;
+    white-space: normal;
+}
+
+.attachment-links a,
+.attachment a {
+    align-items: center;
+    display: inline-flex;
+    gap: 4px;
+}
+
+.attachments {
+    display: flex;
+    flex-direction: column;
+    font-size: 0.9rem;
+    gap: 6px;
+}
+
+.attachment {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+}
+
+.attachment a {
+    overflow-wrap: anywhere;
+}
+
+.muted {
+    color: #666;
+    font-size: 0.85rem;
+}
+
 .actions {
     text-align: right;
     white-space: nowrap;

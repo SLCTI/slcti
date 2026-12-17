@@ -81,7 +81,7 @@ Assert-Success "git add failed"
 
 # Settings, data and certificates are ignored by Git; never commit one that slipped through anyway
 $Private = git diff --cached --name-only --diff-filter=d | Where-Object {
-    $_ -ne '.env.example' -and $_ -match '(^|/)\.env(\.|$)|^private/|^data/(banking|billing)/|(^|/)config\.json$|\.(db|db-wal|db-shm|sqlite3?|xlsx?|xlsm|pem|key)$'
+    $_ -ne '.env.example' -and $_ -match '(^|/)\.env(\.|$)|^private/|^data/(banking|billing|attachments)/|(^|/)config\.json$|\.(db|db-wal|db-shm|sqlite3?|xlsx?|xlsm|pem|key)$'
 }
 
 if ($Private) {

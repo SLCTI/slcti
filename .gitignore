@@ -3,6 +3,7 @@
 .well-known/acme-challenge/*
 data/banking/
 data/billing/
+data/attachments/
 logs/
 node_modules/
 private/

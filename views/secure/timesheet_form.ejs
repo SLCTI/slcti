@@ -3,7 +3,8 @@
     const hours = entry.type !== 'expense';
     const decimals = value => value != null && value !== '' ? Number(value).toFixed(2) : '';
 %>
-            <form method="post" action="<%= entry.id ? `/secure/${hours ? 'timesheets' : 'expenses'}/${entry.id}` : '/secure/timesheets' %>" class="card">
+            <%# Multipart for the attachments of an expense; the files come last, after every other field %>
+            <form method="post" action="<%= entry.id ? `/secure/${hours ? 'timesheets' : 'expenses'}/${entry.id}` : '/secure/timesheets' %>" enctype="multipart/form-data" class="card">
                 <h1><%= entry.id ? t('Edit entry') : t('New entry') %></h1>
                 <% errors.forEach(error => { %><p class="error"><%= t(error) %></p><% }); %>
                 <% if (customers.length === 0) { %>
@@ -52,6 +53,25 @@
                 <label><%= t('Description') %>
                     <textarea name="description" rows="4"><%= entry.description %></textarea>
                 </label>
+                <%# Attachments of an expense (receipts): the checked ones are removed when the form is saved %>
+                <fieldset data-type="expense" <%= hours ? 'disabled hidden' : '' %>>
+                    <% if (attachments.length) { %>
+                        <div class="attachments">
+                            <span><%= t('Attachments') %></span>
+                            <% attachments.forEach(attachment => { %>
+                                <div class="attachment">
+                                    <a href="/secure/expenses/<%= entry.id %>/attachments/<%= attachment.id %>" target="_blank" rel="noopener"><%- include('icon', { name: 'attachment' }) %><%= attachment.name %></a>
+                                    <span class="muted">(<%= (attachment.size / 1024 / 1024).toFixed(1).replace('.', lang === 'fr-CA' ? ',' : '.') %> <%= t('MB') %>)</span>
+                                    <label class="check"><input type="checkbox" name="remove_attachment" value="<%= attachment.id %>"> <%= t('Remove') %></label>
+                                </div>
+                            <% }); %>
+                        </div>
+                    <% } %>
+                    <label><%= t('Add attachments') %>
+                        <input type="file" name="attachments" multiple accept="application/pdf,image/jpeg,image/png,image/gif,image/webp,image/heic,.pdf,.jpg,.jpeg,.png,.gif,.webp,.heic">
+                        <span class="muted"><%= t('PDF or image, up to 10 MB each.') %></span>
+                    </label>
+                </fieldset>
                 <div class="form-actions">
                     <a href="/secure/timesheets" class="button secondary" title="<%= t('Cancel') %>" aria-label="<%= t('Cancel') %>"><%- include('icon', { name: 'clear' }) %></a>
                     <button type="submit" title="<%= t('Save') %>" aria-label="<%= t('Save') %>"><%- include('icon', { name: 'save' }) %></button>
