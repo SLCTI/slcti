@@ -171,24 +171,59 @@ foreach ($File in "private/banking.json", "private/expense_attachments.json") {
 }
 
 # The PDFs that the site attaches to the expenses when it starts: the bank statements and the scanned receipts, in the
-# same folders as here (e.g. the statements of each account and year in their own folder)
-foreach ($Root in "data/banking", "data/expenses") {
-    $Folders = @(Get-ChildItem $Root -Filter *.pdf -File -Recurse -ErrorAction SilentlyContinue | Group-Object DirectoryName)
+# same folders as here (e.g. the statements of each account and year in their own folder). Only the documents that the
+# server does not have yet, or has with other contents (SHA-256), are sent: one SSH connection lists them all.
+$Roots = "data/banking", "data/expenses"
+$PdfFiles = @(Get-ChildItem $Roots -Filter *.pdf -File -Recurse -ErrorAction SilentlyContinue)
 
-    foreach ($Group in $Folders) {
-        # Relative to the site folder (the current folder), with forward slashes; Windows PowerShell 5.1 has no GetRelativePath
-        $Folder = $Group.Name.Substring((Get-Location).Path.TrimEnd('\').Length + 1).Replace('\', '/')
-        $Documents = @($Group.Group | ForEach-Object { "$Folder/$($_.Name)" })
+if ($PdfFiles) {
+    Write-Host "Comparing the documents with the server..."
 
-        Write-Host "Sending $($Documents.Count) documents of $Folder..."
-        ssh $SERVER "mkdir -p '$APP_DIR/$Folder' && chmod 700 '$APP_DIR/$Root' '$APP_DIR/$Folder'"
-        Assert-Success "Cannot create $Folder on the server"
+    # The server's file names are UTF-8 (accents): read its answer as such, then put the console back
+    $Encoding = [Console]::OutputEncoding
+    [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+    try {
+        $Listing = ssh $SERVER "cd $APP_DIR && find $($Roots -join ' ') -type f -name '*.pdf' -exec sha256sum {} + 2>/dev/null; true"
+        Assert-Success "Cannot list the documents on the server"
+    } finally {
+        [Console]::OutputEncoding = $Encoding
+    }
 
-        scp -q @Documents "${SERVER}:$APP_DIR/$Folder/"
-        Assert-Success "Cannot send the documents of $Folder"
+    # sha256sum prints "<hash>  <path>"
+    $Remote = @{}
+    foreach ($Line in @($Listing)) {
+        if ($Line -match '^([0-9a-f]{64})  (.+)$') { $Remote[$Matches[2]] = $Matches[1] }
+    }
 
-        ssh $SERVER "chmod 600 '$APP_DIR/$Folder'/*.pdf"
-        Assert-Success "Cannot protect the documents of $Folder on the server"
+    # Relative to the site folder (the current folder), with forward slashes; Windows PowerShell 5.1 has no GetRelativePath
+    $Base = (Get-Location).Path.TrimEnd('\').Length + 1
+    $Missing = @($PdfFiles | Where-Object {
+        $Path = $_.FullName.Substring($Base).Replace('\', '/')
+        $Remote[$Path] -ne (Get-FileHash -Algorithm SHA256 $_.FullName).Hash.ToLower()
+    })
+
+    if (-not $Missing) {
+        Write-Host "The server has all $($PdfFiles.Count) documents."
+    } else {
+        $Folders = @($Missing | Group-Object DirectoryName | ForEach-Object { $_.Name.Substring($Base).Replace('\', '/') })
+        $Quoted = ($Folders | ForEach-Object { "'$APP_DIR/$_'" }) -join ' '
+        $Tops = ($Roots | ForEach-Object { "'$APP_DIR/$_'" }) -join ' '
+
+        ssh $SERVER "mkdir -p $Quoted && chmod 700 $Tops $Quoted"
+        Assert-Success "Cannot create the document folders on the server"
+
+        foreach ($Group in @($Missing | Group-Object DirectoryName)) {
+            $Folder = $Group.Name.Substring($Base).Replace('\', '/')
+            $Documents = @($Group.Group | ForEach-Object { "$Folder/$($_.Name)" })
+
+            Write-Host "Sending $($Documents.Count) documents of $Folder..."
+            scp -q @Documents "${SERVER}:$APP_DIR/$Folder/"
+            Assert-Success "Cannot send the documents of $Folder"
+        }
+
+        ssh $SERVER "chmod 600 $(($Folders | ForEach-Object { "'$APP_DIR/$_'/*.pdf" }) -join ' ')"
+        Assert-Success "Cannot protect the documents on the server"
+        Write-Host "Sent $($Missing.Count) of $($PdfFiles.Count) documents."
     }
 }
 
