@@ -15,7 +15,7 @@
             <div class="table-wrap">
                 <table class="sortable" data-sort-title="<%= t('Sort') %>">
                     <thead>
-                        <tr class="calc"><th class="num calc"><%= t('Week') %></th><th><%= t('Date') %></th><th class="calc"><%= t('Day') %></th><th><%= t('Client') %></th><th class="nowrap"><%= t('Hours') %></th><th class="num"><%= t('Units') %></th><th class="num"><%= t('Rate') %></th><th class="num calc"><%= t('Subtotal') %></th><th class="num calc"><%= t('GST (5 %)') %></th><th class="num calc"><%= t('QST (9.975 %)') %></th><th class="num calc"><%= t('Total') %></th><th><%= t('Description') %></th><th></th></tr>
+                        <tr class="calc"><th class="num calc"><%= t('Week') %></th><th><%= t('Date') %></th><th class="calc"><%= t('Day') %></th><th><%= t('Client') %></th><th class="nowrap"><%= t('Hours') %></th><th class="num"><%= t('Units') %></th><th class="num"><%= t('Rate') %></th><th class="num calc"><%= t('Subtotal') %></th><th class="num calc"><%= t('GST (5 %)') %></th><th class="num calc"><%= t('QST (9.975 %)') %></th><th class="num calc"><%= t('Total') %></th><th><%= t('Description') %></th><th><%= t('Attachments') %></th><th></th></tr>
                         <tr class="filter-row calc">
                             <td class="calc"></td>
                             <td>
@@ -47,6 +47,7 @@
                             <td class="calc"></td>
                             <td class="calc"></td>
                             <td></td>
+                            <td></td>
                             <td class="actions">
                                 <a href="/secure/timesheets?customer=&month=&hours=&units=" class="button small secondary" title="<%= t('Clear filters') %>" aria-label="<%= t('Clear filters') %>"><%- include('icon', { name: 'clear' }) %></a>
                             </td>
@@ -54,7 +55,7 @@
                     </thead>
                     <tbody>
                         <% if (rows.length === 0) { %>
-                            <tr><td colspan="13" class="empty"><%= t('No entries for this period.') %></td></tr>
+                            <tr><td colspan="14" class="empty"><%= t('No entries for this period.') %></td></tr>
                         <% } %>
                         <% rows.forEach(row => { %>
                             <%# As on the invoices, the time entries have hours (calculated from their times) and the expenses have units %>
@@ -71,8 +72,13 @@
                                 <td class="num calc"><%= money(row.gst) %></td>
                                 <td class="num calc"><%= money(row.qst) %></td>
                                 <td class="num calc"><%= money(row.total) %></td>
-                                <%# On one line: the description keeps its line breaks (white-space: pre-wrap) %>
-                                <td class="description"><%= row.description %><% if (row.attachments.length) { %><span class="attachment-links"><% row.attachments.forEach(attachment => { %><a href="<%= path %>/attachments/<%= attachment.id %>" target="_blank" rel="noopener" title="<%= attachment.name %>"><%- include('icon', { name: 'attachment' }) %><%= attachment.name %></a><% }); %></span><% } %></td>
+                                <td class="description"><%= row.description %></td>
+                                <%# One link per attachment of an expense, opened in a new tab %>
+                                <td class="attachment-links">
+                                    <% row.attachments.forEach(attachment => { %>
+                                        <a href="<%= path %>/attachments/<%= attachment.id %>" target="_blank" rel="noopener" title="<%= attachment.name %>"><%- include('icon', { name: 'attachment' }) %><%= attachment.name %></a>
+                                    <% }); %>
+                                </td>
                                 <%# Read-only roles see every column, without the actions %>
                                 <% if (isAdmin) { %>
                                 <td class="actions calc">
@@ -99,6 +105,7 @@
                             <td class="num calc"><%= money(totals.gst) %></td>
                             <td class="num calc"><%= money(totals.qst) %></td>
                             <td class="num calc"><%= money(totals.total) %></td>
+                            <td></td>
                             <td></td>
                             <td class="actions">
                                 <% if (isAdmin) { %>

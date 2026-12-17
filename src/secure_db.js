@@ -119,10 +119,12 @@ const SCHEMA = `
 
     ${LOGIN_ATTEMPTS}
 
-    -- The bank statements already imported as expenses (see importBanking), by name, e.g. "cheques-3519_2025-01"
+    -- The bank statements already imported as expenses (see importBanking), by name, e.g. "cheques-3519_2025-01", and
+    -- the stored file of their PDF once it is attached to their lines (see linkBankStatements)
     CREATE TABLE IF NOT EXISTS bank_statement (
         name VARCHAR PRIMARY KEY,
-        imported TEXT NOT NULL DEFAULT (DATETIME('now'))
+        imported TEXT NOT NULL DEFAULT (DATETIME('now')),
+        file VARCHAR
     );
 `;
 
@@ -284,9 +286,86 @@ async function openDatabase(file, key = databaseKey()) {
         await wrapper.run('INSERT INTO role (code, sort_order) VALUES (?, ?) ON CONFLICT (code) DO UPDATE SET sort_order = excluded.sort_order', [code, index + 1]);
     }
 
-    if (fs.existsSync(BANKING_FILE)) await importBanking(wrapper, JSON.parse(fs.readFileSync(BANKING_FILE, 'utf8')));
+    // The statement whose PDF is attached to its lines (see linkBankStatements)
+    if (!(await columns('bank_statement')).includes('file')) await wrapper.exec('ALTER TABLE bank_statement ADD COLUMN file VARCHAR');
+
+    if (fs.existsSync(BANKING_FILE)) {
+        const statements = JSON.parse(fs.readFileSync(BANKING_FILE, 'utf8'));
+
+        await importBanking(wrapper, statements);
+        await linkBankStatements(wrapper, statements);
+    }
 
     return wrapper;
+}
+
+// The PDFs of the bank statements, read by scripts/banking.py; scripts/deploy.ps1 sends them to the server
+const BANKING_FOLDER = path.resolve(__dirname, '..', 'data', 'banking');
+
+// The stored name of a statement's PDF in the attachments folder: the same on every machine, so a database copied from
+// production finds it on the development machine too
+const statementFile = name => `bank-${name}.pdf`;
+
+// Each line of a bank statement gets the statement's PDF (data/banking/<name>.pdf) as an attachment. The file is copied
+// once into the attachments folder and shared by the attachments of every line. The lines are found as importBanking
+// wrote them: an expense of the provider with the same date, amount and description (an expense changed since is not
+// linked; identical lines of one statement are all linked). Done once per statement, when its PDF is there; the copy is
+// made again whenever it is missing from the attachments folder
+async function linkBankStatements(db, statements) {
+    const provider = await db.get('SELECT id FROM resource WHERE code = ?', [PROVIDER_CODE]);
+    const folder = attachmentsPath();
+
+    if (!provider) return;
+
+    for (const [name, transactions] of Object.entries(statements)) {
+        const source = path.join(BANKING_FOLDER, `${name}.pdf`);
+        const statement = await db.get('SELECT file FROM bank_statement WHERE name = ?', [name]);
+
+        if (!/^[\w.-]+$/.test(name) || !statement || !fs.existsSync(source)) continue;
+
+        const file = statementFile(name);
+        const target = path.join(folder, file);
+
+        if (!fs.existsSync(target)) {
+            const bytes = fs.readFileSync(source);
+
+            if (bytes.subarray(0, 5).toString('latin1') !== '%PDF-') throw new Error(`${source} is not a PDF`);
+
+            fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
+            fs.writeFileSync(target, bytes, { mode: 0o600 });
+        }
+
+        if (statement.file) continue;
+
+        const size = fs.statSync(target).size;
+
+        await db.exec('BEGIN');
+
+        try {
+            const linked = new Set();
+
+            for (const { date, account, description, amount } of transactions) {
+                const expenses = await db.all(
+                    `SELECT id FROM expense e
+                     WHERE resource_id = ? AND date = ? AND unit = 1 AND rate = ? AND description = ?
+                       AND NOT EXISTS (SELECT 1 FROM expense_attachment a WHERE a.expense_id = e.id AND a.file = ?)`,
+                    [provider.id, date, amount, `${account} : ${description}`, file]);
+
+                for (const { id } of expenses) linked.add(id);
+            }
+
+            for (const id of linked) {
+                await db.run('INSERT INTO expense_attachment (expense_id, name, file, type, size) VALUES (?, ?, ?, ?, ?)',
+                    [id, `${name}.pdf`, file, 'application/pdf', size]);
+            }
+
+            await db.run('UPDATE bank_statement SET file = ? WHERE name = ?', [file, name]);
+            await db.exec('COMMIT');
+        } catch (err) {
+            await db.exec('ROLLBACK');
+            throw err;
+        }
+    }
 }
 
 // Each bank transaction becomes an expense of SLCTI (the provider, never invoiced): one unit at its signed amount

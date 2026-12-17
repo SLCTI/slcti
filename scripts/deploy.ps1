@@ -169,6 +169,22 @@ if (Test-Path $BANKING_FILE) {
     Assert-Success "Cannot protect $BANKING_FILE on the server"
 }
 
+# The PDFs of the bank statements, attached by the site to the lines of each statement when it starts
+$BANKING_FOLDER = "data/banking"
+$Statements = @(Get-ChildItem $BANKING_FOLDER -Filter *.pdf -File -ErrorAction SilentlyContinue | ForEach-Object { "$BANKING_FOLDER/$($_.Name)" })
+
+if ($Statements.Count) {
+    Write-Host "Sending $($Statements.Count) bank statements..."
+    ssh $SERVER "mkdir -p $APP_DIR/$BANKING_FOLDER && chmod 700 $APP_DIR/$BANKING_FOLDER"
+    Assert-Success "Cannot create $BANKING_FOLDER on the server"
+
+    scp -q @Statements "${SERVER}:$APP_DIR/$BANKING_FOLDER/"
+    Assert-Success "Cannot send the bank statements"
+
+    ssh $SERVER "chmod 600 $APP_DIR/$BANKING_FOLDER/*.pdf"
+    Assert-Success "Cannot protect the bank statements on the server"
+}
+
 # -------- Remote Deploy --------
 Write-Host "Deploying on server..."
 

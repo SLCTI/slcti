@@ -237,15 +237,14 @@ table.calc th {
     width: 100%;
 }
 
-/* Attachments of an expense: links after its description in the list, and one line each on its form */
-.attachment-links {
+/* Attachments of an expense: one link a line in their column of the list, and one line each on its form */
+.attachment-links a {
+    align-items: center;
     display: flex;
-    flex-wrap: wrap;
-    gap: 2px 12px;
-    white-space: normal;
+    gap: 4px;
+    white-space: nowrap;
 }
 
-.attachment-links a,
 .attachment a {
     align-items: center;
     display: inline-flex;

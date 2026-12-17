@@ -536,7 +536,7 @@ function createSecureRouter({ db, logger, production }) {
     router.get('/timesheets.csv', asyncHandler(async (req, res) => {
         const { t } = res.locals;
         const { rows } = await findEntries(req.query, ownId(req));
-        const header = ['Type', 'Start', 'End', 'Client', 'Billed to', 'Hours', 'Units', 'Rate', 'Subtotal', 'GST (5 %)', 'QST (9.975 %)', 'Total', 'Description'].map(t).map(csvValue);
+        const header = ['Type', 'Start', 'End', 'Client', 'Billed to', 'Hours', 'Units', 'Rate', 'Subtotal', 'GST (5 %)', 'QST (9.975 %)', 'Total', 'Description', 'Attachments'].map(t).map(csvValue);
         const fixed = value => value == null ? '' : value.toFixed(2);
         const lines = rows.map(row => [
             t(row.type === 'hours' ? 'Time' : 'Expense'),
@@ -551,7 +551,8 @@ function createSecureRouter({ db, logger, production }) {
             fixed(row.gst),
             fixed(row.qst),
             fixed(row.total),
-            row.description
+            row.description,
+            row.attachments.map(attachment => attachment.name).join('; ')
         ].map(csvValue).join(','));
 
         res.setHeader('Content-Type', 'text/csv; charset=utf-8');
@@ -613,14 +614,20 @@ function createSecureRouter({ db, logger, production }) {
         }
     }
 
-    // Remove attachments (rows first, then their files): those of the ids given, or every one of the expense
+    // Remove attachments (rows first, then their files): those of the ids given, or every one of the expense. A file
+    // can be shared (the PDF of a bank statement, attached to each of its lines): it is only deleted once nothing uses it
     async function removeAttachments(expenseId, ids = null) {
         const rows = (await db.all('SELECT id, file FROM expense_attachment WHERE expense_id = ?', [expenseId]))
             .filter(row => !ids || ids.includes(row.id));
 
         for (const row of rows) {
             await db.run('DELETE FROM expense_attachment WHERE id = ?', [row.id]);
-            await fs.promises.rm(attachmentFile(row), { force: true });
+
+            const used = await db.get(
+                'SELECT 1 FROM expense_attachment WHERE file = ? UNION ALL SELECT 1 FROM bank_statement WHERE file = ? LIMIT 1',
+                [row.file, row.file]);
+
+            if (!used) await fs.promises.rm(attachmentFile(row), { force: true });
         }
     }
 
