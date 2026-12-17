@@ -176,7 +176,8 @@ foreach ($Root in "data/banking", "data/expenses") {
     $Folders = @(Get-ChildItem $Root -Filter *.pdf -File -Recurse -ErrorAction SilentlyContinue | Group-Object DirectoryName)
 
     foreach ($Group in $Folders) {
-        $Folder = [System.IO.Path]::GetRelativePath((Get-Location).Path, $Group.Name).Replace('\', '/')
+        # Relative to the site folder (the current folder), with forward slashes; Windows PowerShell 5.1 has no GetRelativePath
+        $Folder = $Group.Name.Substring((Get-Location).Path.TrimEnd('\').Length + 1).Replace('\', '/')
         $Documents = @($Group.Group | ForEach-Object { "$Folder/$($_.Name)" })
 
         Write-Host "Sending $($Documents.Count) documents of $Folder..."
